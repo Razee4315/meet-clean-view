@@ -21,11 +21,12 @@ Movie night</body>`;
 
 let extensionIdCache = null;
 
-async function start({ viewport, extraArgs = [], infoBars = false }) {
+async function start({ viewport, extraArgs = [], infoBars = false, scale = 1 }) {
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium", // the full browser in new headless mode, which runs extensions
     headless: !process.env.HEADED,
     viewport,
+    ...(viewport ? { deviceScaleFactor: scale } : {}), // 2 for sharp README pictures
     // The test tool normally switches Chrome's info bars off. Turn them back on
     // for tests that are about the "Sharing this tab" bar.
     ignoreDefaultArgs: infoBars ? ["--disable-infobars"] : [],
@@ -44,16 +45,16 @@ async function start({ viewport, extraArgs = [], infoBars = false }) {
 // allowCapture: let the extension capture a tab without a real click on its
 // toolbar icon, which a test cannot perform. Chrome needs the extension's id
 // on the command line for that, so the browser is started once to learn it.
-export async function launch({ viewport = { width: 1280, height: 720 }, allowCapture = false, infoBars = false, extraArgs = [] } = {}) {
+export async function launch({ viewport = { width: 1280, height: 720 }, allowCapture = false, infoBars = false, extraArgs = [], scale = 1 } = {}) {
   const fakeMeet = await readFile(path.join(here, "fake-meet.html"), "utf8");
 
   if (allowCapture && !extensionIdCache) {
-    const probe = await start({ viewport });
+    const probe = await start({ viewport, scale });
     extensionIdCache = probe.extensionId;
     await probe.context.close();
   }
   const args = allowCapture ? [`--allowlisted-extension-id=${extensionIdCache}`, ...extraArgs] : extraArgs;
-  const { context, worker, extensionId } = await start({ viewport, extraArgs: args, infoBars });
+  const { context, worker, extensionId } = await start({ viewport, extraArgs: args, infoBars, scale });
 
   await context.route("https://meet.google.com/**", (route) =>
     route.fulfill({

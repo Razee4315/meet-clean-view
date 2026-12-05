@@ -1,16 +1,35 @@
-# Clean View for Google Meet
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/banner-dark.webp" />
+    <img src="docs/readme/banner-light.webp" width="880" alt="Clean View for Google Meet. Lights down, screen up." />
+  </picture>
+</p>
+
+<br />
 
 A Chrome extension that hides Google Meet's controls and leaves the shared screen, plus the parts of Meet you choose to keep, such as chat. It can also share a tab to your call without Chrome's "Sharing this tab" bar.
 
-| Meet as usual | Clean view with chat |
-| --- | --- |
-| ![A Meet call with its top bar, tiles, chat and buttons](docs/before.png) | ![The shared screen with Meet's chat beside it and a small control bar](docs/clean-view-chat.png) |
+<br />
+
+<p align="center">
+  <img src="docs/readme/before.webp" width="49%" alt="A Meet call with its top bar, tiles, chat and buttons" />
+  <img src="docs/readme/clean-view-chat.webp" width="49%" alt="The shared screen with Meet's chat beside it and a small control bar" />
+</p>
+<p align="center"><sub>Meet as usual, and clean view with chat</sub></p>
 
 With chat switched off, and after the control bar fades, only the screen is left:
 
-![The shared screen filling the window with nothing on top](docs/clean-view.png)
+<p align="center">
+  <img src="docs/readme/clean-view.webp" width="880" alt="The shared screen filling the window with nothing on top" />
+</p>
+
+<sub>The pictures on this page show the stand-in Meet page that the tests use, not a real call.</sub>
+
+<br />
 
 ## Install
+
+<img src="docs/readme/spot-install.webp" align="right" width="24%" alt="" />
 
 1. Open `chrome://extensions` in Chrome.
 2. Turn on **Developer mode** (top right).
@@ -19,11 +38,17 @@ With chat switched off, and after the control bar fades, only the screen is left
 
 After changing or updating any file in `extension`, press the reload arrow on the extension's card in `chrome://extensions`, then reload your Meet tab.
 
+<br clear="right" />
+
 ## The menu
 
 Click the **Clean View** icon while you are on your Meet call:
 
-<img src="docs/menu.png" width="300" alt="The menu: a main switch, then switches for chat, call buttons, full screen and fill" />
+<p align="center">
+  <img src="docs/readme/menu.webp" width="360" alt="The menu: a main switch, a small picture of the window showing what will be on screen, and four tiles for chat, call buttons, full screen and fill" />
+</p>
+
+The small picture in the menu shows what each choice does before you make it.
 
 | Switch | What it does |
 | --- | --- |
@@ -35,7 +60,9 @@ Click the **Clean View** icon while you are on your Meet call:
 
 Your choices are remembered. With everything on it looks like this:
 
-![The shared screen with chat on the right and Meet's buttons along the bottom](docs/clean-view-all.png)
+<p align="center">
+  <img src="docs/readme/clean-view-all.webp" width="880" alt="The shared screen with chat on the right and Meet's buttons along the bottom" />
+</p>
 
 ### Keys while clean view is on
 
@@ -49,20 +76,28 @@ Your choices are remembered. With everything on it looks like this:
 | `P` | Pop the screen out into a small floating window |
 | `Esc` | Back to Meet |
 
-Move the mouse over the screen to bring back the control bar, which has a button for each of these. While you are typing in the chat, letters go to the chat and not to these shortcuts. Meet's own shortcuts still work, for example `Ctrl+D` to mute.
+Move the mouse over the screen to bring back the control bar, which has a button for each of these. It fades again once the mouse is still. While you are typing in the chat, letters go to the chat and not to these shortcuts. Meet's own shortcuts still work, for example `Ctrl+D` to mute.
+
+<br />
 
 ## Sharing a tab without Chrome's bar
+
+<img src="docs/readme/spot-share.webp" align="right" width="24%" alt="" />
 
 When Meet shares a tab the normal way, Chrome puts a "Sharing … to this tab" bar on top of every tab. **That bar stays in full screen**, and no web page or extension can remove it once it is there.
 
 A tab that is captured by an extension does not get that bar. Chrome shows a small icon on the tab instead. So Clean View can do the sharing for Meet:
+
+<br clear="right" />
 
 1. Join your Meet call. If Meet is already sharing something, stop that first.
 2. Go to the tab you want to share (the video, the slides).
 3. Click the **Clean View** icon on that tab and press **Share this tab to Meet**.
 4. Your Meet call comes to the front and sharing starts. If it has not started by itself, click **Share screen** in Meet: no picker appears, the tab is shared straight away.
 
-<img src="docs/menu-share.png" width="300" alt="The menu on another tab: a button that says Share this tab to Meet" />
+<p align="center">
+  <img src="docs/readme/menu-share.webp" width="360" alt="The menu on another tab: a button that says Share this tab to Meet" />
+</p>
 
 Now there is no bar in Meet, none on the shared tab, and none in full screen. Stop sharing from Meet as usual.
 
@@ -72,19 +107,27 @@ Things to know about this way of sharing:
 - The shared tab's sound is sent to the call, and played to you through the Meet tab.
 - It shares one tab. For a window or the whole screen, use Meet's own sharing (with Chrome's bar).
 
+<br />
+
 ## Good to know
 
 - **It follows the screen by itself.** Clean view shows the largest video on the page, which is normally the shared screen. If sharing stops, restarts, or starts after you turned clean view on, it switches by itself. With nothing shared it waits:
 
-  ![A dark screen that says: Waiting for a screen share](docs/waiting.png)
+  <p align="center"><img src="docs/readme/waiting.webp" width="560" alt="A dark screen that says: Waiting for a screen share" /></p>
 
 - **Sharpness.** Meet sends a sharper picture to large tiles than to small ones. For the best picture, keep the shared screen as the main tile in Meet (pin it) before turning clean view on.
 - **Nothing in Meet is changed.** Clean view is a layer on top of the page with holes cut in it for the parts you keep. Other people in the call see no difference.
 - **Privacy.** The extension only runs on `meet.google.com`. It sends nothing anywhere. It stores only your menu choices, on your own computer.
 
+<br />
+
 ## What has and has not been tested
 
-The automated tests load the real extension into Chromium and open a stand-in Meet page served at `https://meet.google.com/`. They cover turning clean view on and off, following the shared screen, chat and call buttons showing through and working, typing in chat, every key and control, the menu, and bar-free sharing end to end. One test measures the page height to confirm that normal sharing adds Chrome's bar and keeps it in full screen, and that sharing through the extension adds none.
+<img src="docs/readme/spot-tested.webp" align="right" width="24%" alt="" />
+
+The automated tests load the real extension into Chromium and open a stand-in Meet page served at `https://meet.google.com/`. They cover turning clean view on and off, following the shared screen, chat and call buttons showing through and working, typing in chat, every key and control, the menu, and bar-free sharing end to end. One test measures the page height to confirm that normal sharing adds Chrome's bar and keeps it in full screen, and that sharing through the extension adds none. GitHub runs them on every push.
+
+<br clear="right" />
 
 They do **not** join a real Google Meet call, because that needs a signed-in Google account and a second person. These parts depend on the real Meet page and are the ones to check in a real call:
 
@@ -104,7 +147,7 @@ extension/        the extension itself (this is the folder you load in Chrome)
   icons/  fonts/
 tests/            automated tests and the fake Meet page they run against
 scripts/          icon and screenshot generators
-docs/             README pictures
+docs/readme/      README pictures
 ```
 
 `content.js` puts a full-window black layer over the Meet page and plays a muted copy of the shared screen's video stream in it; Meet keeps playing the sound. The layer lives in its own shadow DOM so Meet's styles and the extension's cannot affect each other.
@@ -117,8 +160,10 @@ npx playwright install chromium
 npm test
 ```
 
-Other scripts: `npm run icons` redraws the toolbar icons, `npm run shots` retakes the pictures in `docs`.
+Other scripts: `npm run icons` redraws the toolbar icons, `npm run shots` retakes the screenshots in `docs/readme`.
 
 ## Credits
 
-Text is set in [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) by Mathieu Triay, used under the SIL Open Font License (`extension/fonts/LICENSE.txt`).
+The extension's text is set in [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) by Mathieu Triay, used under the SIL Open Font License (`extension/fonts/LICENSE.txt`).
+
+The cut-paper illustrations on this page were made with an AI image generator; the screenshots are real.
