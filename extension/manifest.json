@@ -1,0 +1,48 @@
+{
+  "manifest_version": 3,
+  "name": "Clean View for Google Meet",
+  "short_name": "Clean View",
+  "version": "2.0.0",
+  "description": "One click hides every Google Meet control and leaves only the shared screen. Click again and Meet comes back.",
+  "minimum_chrome_version": "111",
+  "permissions": ["scripting", "storage"],
+  "host_permissions": ["https://meet.google.com/*"],
+  "icons": {
+    "16": "icons/on-16.png",
+    "32": "icons/on-32.png",
+    "48": "icons/on-48.png",
+    "128": "icons/on-128.png"
+  },
+  "action": {
+    "default_title": "Clean View: show only the shared screen (Alt+Shift+H)",
+    "default_popup": "popup/popup.html",
+    "default_icon": {
+      "16": "icons/off-16.png",
+      "32": "icons/off-32.png",
+      "48": "icons/off-48.png",
+      "128": "icons/off-128.png"
+    }
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+H" },
+      "description": "Turn clean view on or off"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["fonts/bricolage-grotesque.woff2"],
+      "matches": ["https://meet.google.com/*"]
+    }
+  ]
+}

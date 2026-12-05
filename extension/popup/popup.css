@@ -1,0 +1,259 @@
+@font-face {
+  font-family: "Clean View Bricolage";
+  src: url("../fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: block;
+}
+
+:root {
+  --cream: #fff1d6;
+  --mauve: #c9aebb;
+  --amber: #ffbe3d;
+  --plum: #1f0a17;
+  --plum-deep: #14060f;
+  --line: rgba(255, 228, 196, 0.14);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background: var(--plum);
+}
+
+body {
+  width: 340px;
+  margin: 0;
+  background: var(--plum);
+  color: var(--cream);
+  font-family: "Clean View Bricolage", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  /* Hidden until we know this is not a Meet tab (see popup.js). */
+  visibility: hidden;
+}
+
+body.ready {
+  visibility: visible;
+}
+
+main {
+  padding: 16px 20px 18px;
+}
+
+/* ---- the little demo --------------------------------------------------- */
+
+.demo {
+  position: relative;
+  height: 148px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--plum-deep);
+}
+
+.demo-top {
+  position: absolute;
+  top: 13px;
+  left: 16px;
+  width: 74px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 241, 214, 0.22);
+  animation: demo-chrome 6s ease-in-out infinite;
+}
+
+.demo-screen {
+  position: absolute;
+  inset: 30px 84px 38px 16px;
+  border-radius: 7px;
+  background: radial-gradient(120% 140% at 20% 15%, #ffd685, var(--amber) 45%, #f08a2b);
+  animation: demo-screen 6s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+}
+
+.demo-tile {
+  position: absolute;
+  top: 30px;
+  right: 16px;
+  width: 58px;
+  height: 38px;
+  border-radius: 7px;
+  background: rgba(255, 241, 214, 0.12);
+  animation: demo-chrome 6s ease-in-out infinite;
+}
+
+.demo-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 12px;
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  animation: demo-chrome 6s ease-in-out infinite;
+}
+
+.demo-controls i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(255, 241, 214, 0.22);
+}
+
+.demo-controls .hang-up {
+  width: 24px;
+  border-radius: 7px;
+  background: #e5484d;
+}
+
+@keyframes demo-screen {
+  0%, 18% { inset: 30px 84px 38px 16px; border-radius: 7px; }
+  34%, 80% { inset: 0 0 0 0; border-radius: 0; }
+  96%, 100% { inset: 30px 84px 38px 16px; border-radius: 7px; }
+}
+
+@keyframes demo-chrome {
+  0%, 16% { opacity: 1; }
+  28%, 84% { opacity: 0; }
+  96%, 100% { opacity: 1; }
+}
+
+/* ---- words ------------------------------------------------------------- */
+
+h1 {
+  margin: 20px 0 0;
+  font-size: 31px;
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.lead {
+  margin: 10px 0 0;
+  color: var(--mauve);
+  font-size: 14.5px;
+}
+
+.primary {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 999px;
+  background: var(--amber);
+  color: var(--plum);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.primary:hover {
+  background: #ffd070;
+}
+
+.primary:active {
+  transform: scale(0.98);
+}
+
+.primary:focus-visible,
+.link:focus-visible {
+  outline: 2px solid var(--cream);
+  outline-offset: 3px;
+}
+
+h2 {
+  margin: 22px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mauve);
+}
+
+.keys {
+  margin: 8px 0 0;
+}
+
+.keys div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.keys dt {
+  flex: 0 0 38px;
+}
+
+.keys dd {
+  margin: 0;
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(255, 241, 214, 0.13);
+  color: var(--cream);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  color: var(--mauve);
+  font-size: 12.5px;
+}
+
+.foot kbd {
+  margin-right: 3px;
+}
+
+.link {
+  all: unset;
+  color: var(--amber);
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-top,
+  .demo-tile,
+  .demo-controls {
+    animation: none;
+    opacity: 0;
+  }
+  .demo-screen {
+    animation: none;
+    inset: 0;
+    border-radius: 0;
+  }
+  .primary {
+    transition: none;
+  }
+}
