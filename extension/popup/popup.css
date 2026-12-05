@@ -6,13 +6,13 @@
 }
 
 :root {
-  --cream: #fff1d6;
-  --mauve: #c9aebb;
-  --amber: #ffbe3d;
-  --plum: #1f0a17;
-  --plum-deep: #14060f;
-  --plum-raised: #2b1321;
-  --line: rgba(255, 228, 196, 0.14);
+  --text: #f3f5f8;
+  --muted: #9ba3b0;
+  --accent: #7c9cff;
+  --bg: #0d0f13;
+  --bg-deep: #08090c;
+  --bg-raised: #171a20;
+  --line: rgba(255, 255, 255, 0.1);
   color-scheme: dark;
 }
 
@@ -25,14 +25,14 @@
 }
 
 html {
-  background: var(--plum);
+  background: var(--bg);
 }
 
 body {
   width: 340px;
   margin: 0;
-  background: var(--plum);
-  color: var(--cream);
+  background: var(--bg);
+  color: var(--text);
   font-family: "Clean View Bricolage", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.45;
@@ -70,12 +70,12 @@ h2 {
   margin: 20px 0 0;
   font-size: 13px;
   font-weight: 600;
-  color: var(--mauve);
+  color: var(--muted);
 }
 
 .lead {
   margin: 10px 0 0;
-  color: var(--mauve);
+  color: var(--muted);
   font-size: 14.5px;
 }
 
@@ -86,8 +86,8 @@ kbd {
   height: 22px;
   padding: 0 6px;
   border-radius: 6px;
-  background: rgba(255, 241, 214, 0.13);
-  color: var(--cream);
+  background: rgba(255, 255, 255, 0.13);
+  color: var(--text);
   font: inherit;
   font-size: 11.5px;
   font-weight: 700;
@@ -103,12 +103,12 @@ kbd {
   padding: 16px 16px 16px 18px;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: var(--plum-deep);
+  background: var(--bg-deep);
 }
 
 .status {
   margin: 3px 0 0;
-  color: var(--mauve);
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -116,7 +116,7 @@ kbd {
   margin-top: 8px;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: var(--plum-raised);
+  background: var(--bg-raised);
 }
 
 .row {
@@ -144,12 +144,12 @@ kbd {
 }
 
 .row-hint {
-  color: var(--mauve);
+  color: var(--muted);
   font-size: 12.5px;
 }
 
 .row-hint.warn {
-  color: var(--amber);
+  color: var(--accent);
 }
 
 .switch {
@@ -160,7 +160,7 @@ kbd {
   width: 44px;
   height: 26px;
   border-radius: 999px;
-  background: rgba(255, 241, 214, 0.16);
+  background: rgba(255, 255, 255, 0.16);
   cursor: pointer;
   transition: background 0.18s ease;
 }
@@ -173,17 +173,17 @@ kbd {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--cream);
+  background: var(--text);
   transition: transform 0.22s cubic-bezier(0.3, 1.4, 0.5, 1), background 0.18s ease;
 }
 
 .switch[aria-checked="true"] {
-  background: var(--amber);
+  background: var(--accent);
 }
 
 .switch[aria-checked="true"]::after {
   transform: translateX(18px);
-  background: var(--plum);
+  background: var(--bg);
 }
 
 .switch.big {
@@ -205,7 +205,7 @@ kbd {
 .switch:focus-visible,
 .primary:focus-visible,
 .link:focus-visible {
-  outline: 2px solid var(--cream);
+  outline: 2px solid var(--text);
   outline-offset: 3px;
 }
 
@@ -213,13 +213,13 @@ kbd {
   margin: 16px 0 0;
   padding: 12px 14px;
   border-radius: 14px;
-  background: rgba(255, 190, 61, 0.1);
-  color: var(--cream);
+  background: rgba(124, 156, 255, 0.13);
+  color: var(--text);
   font-size: 13px;
 }
 
 .tip-box strong {
-  color: var(--amber);
+  color: var(--accent);
   font-weight: 700;
 }
 
@@ -231,14 +231,14 @@ kbd {
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: var(--plum-deep);
+  background: var(--bg-deep);
 }
 
 .demo-screen {
   position: absolute;
   inset: 30px 84px 38px 16px;
   border-radius: 7px;
-  background: radial-gradient(120% 140% at 20% 15%, #ffd685, var(--amber) 45%, #f08a2b);
+  background: radial-gradient(120% 140% at 20% 15%, #c9d5ff, var(--accent) 48%, #4a68dc);
   animation: demo-screen 6s cubic-bezier(0.6, 0, 0.2, 1) infinite;
 }
 
@@ -249,7 +249,7 @@ kbd {
   width: 74px;
   height: 6px;
   border-radius: 3px;
-  background: rgba(255, 241, 214, 0.22);
+  background: rgba(255, 255, 255, 0.22);
   animation: demo-chrome 6s ease-in-out infinite;
 }
 
@@ -260,7 +260,7 @@ kbd {
   width: 58px;
   height: 38px;
   border-radius: 7px;
-  background: rgba(255, 241, 214, 0.12);
+  background: rgba(255, 255, 255, 0.12);
   animation: demo-chrome 6s ease-in-out infinite;
 }
 
@@ -279,7 +279,7 @@ kbd {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: rgba(255, 241, 214, 0.22);
+  background: rgba(255, 255, 255, 0.22);
 }
 
 .demo-controls .hang-up {
@@ -358,8 +358,8 @@ kbd {
   margin-top: 16px;
   padding: 12px 16px;
   border-radius: 999px;
-  background: var(--amber);
-  color: var(--plum);
+  background: var(--accent);
+  color: var(--bg);
   font-size: 15px;
   font-weight: 700;
   text-align: center;
@@ -368,7 +368,7 @@ kbd {
 }
 
 .primary:hover {
-  background: #ffd070;
+  background: #9db5ff;
 }
 
 .primary:active {
@@ -393,7 +393,7 @@ kbd {
   margin: 18px 0 0;
   padding: 14px 0 0 20px;
   border-top: 1px solid var(--line);
-  color: var(--mauve);
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -402,7 +402,7 @@ kbd {
 }
 
 .steps strong {
-  color: var(--cream);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -440,7 +440,7 @@ kbd {
   margin: 16px 0 0;
   padding-top: 14px;
   border-top: 1px solid var(--line);
-  color: var(--mauve);
+  color: var(--muted);
   font-size: 12.5px;
 }
 
@@ -450,7 +450,7 @@ kbd {
 
 .link {
   all: unset;
-  color: var(--amber);
+  color: var(--accent);
   font-weight: 600;
   cursor: pointer;
   border-radius: 4px;

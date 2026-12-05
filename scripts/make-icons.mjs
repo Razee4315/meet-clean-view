@@ -1,6 +1,6 @@
 // Draws the toolbar icons and saves them as PNG files in extension/icons.
-//   off-*.png  outlined screen on plum  (clean view is off)
-//   on-*.png   dark screen on amber     (clean view is on, also the store icon)
+//   off-*.png  outlined screen on dark  (clean view is off)
+//   on-*.png   dark screen on blue      (clean view is on, also the store icon)
 // Run with: npm run icons
 import { chromium } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
@@ -10,16 +10,17 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "extension", "icons");
 
-const PLUM = "#1f0a17";
-const AMBER = "#ffbe3d";
+const DARK = "#15181e";
+const LIGHT = "#f3f5f8";
+const BLUE = "#7c9cff";
 
 const art = {
   off: `
-    <rect width="128" height="128" rx="30" fill="${PLUM}"/>
-    <rect x="25" y="38" width="78" height="52" rx="11" fill="none" stroke="${AMBER}" stroke-width="10"/>`,
+    <rect width="128" height="128" rx="30" fill="${DARK}"/>
+    <rect x="25" y="38" width="78" height="52" rx="11" fill="none" stroke="${LIGHT}" stroke-width="10"/>`,
   on: `
-    <rect width="128" height="128" rx="30" fill="${AMBER}"/>
-    <rect x="20" y="33" width="88" height="62" rx="13" fill="${PLUM}"/>`,
+    <rect width="128" height="128" rx="30" fill="${BLUE}"/>
+    <rect x="20" y="33" width="88" height="62" rx="13" fill="#0d0f13"/>`,
 };
 
 await mkdir(outDir, { recursive: true });

@@ -421,13 +421,23 @@ test.describe("picture controls", () => {
     await expect(meet.getByRole("toolbar", { name: "Clean view controls" })).toBeVisible();
   });
 
-  test("the controls stay up while the mouse is on them", async ({ meet, worker }) => {
+  test("the controls fade even when the mouse is left resting on them", async ({ meet, worker }) => {
     await turnOn(meet, worker);
     await meet.mouse.move(600, 300);
     await meet.getByRole("button", { name: "Fill the screen" }).hover();
-    await meet.waitForTimeout(4000);
-    expect((await view(meet)).awake).toBe(true);
     await expect(meet.getByText("Fill the screen")).toBeVisible(); // its tooltip
+    await expect.poll(() => view(meet).then((v) => v.awake), { timeout: 9000 }).toBe(false);
+  });
+
+  test("a trembling mouse does not bring the controls back", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    await meet.mouse.move(500, 200);
+    await expect.poll(() => view(meet).then((v) => v.awake), { timeout: 9000 }).toBe(false);
+    for (const [x, y] of [[501, 200], [502, 201], [500, 199], [503, 202]]) await meet.mouse.move(x, y);
+    await meet.waitForTimeout(300);
+    expect((await view(meet)).awake).toBe(false);
+    await meet.mouse.move(540, 240); // a real movement
+    await expect.poll(() => view(meet).then((v) => v.awake)).toBe(true);
   });
 
   test("the dock buttons do the same as the keys", async ({ meet, worker }) => {
@@ -482,8 +492,8 @@ test.describe("picture controls", () => {
     await turnOn(meet, worker);
     const v = await view(meet);
     expect(v.fontFamily).toMatch(/^"?Clean View Bricolage/);
-    expect(v.titleColor).toBe("rgb(255, 241, 214)");
-    expect(v.toastColor).toBe("rgb(255, 241, 214)");
+    expect(v.titleColor).toBe("rgb(243, 245, 248)");
+    expect(v.toastColor).toBe("rgb(243, 245, 248)");
   });
 
   test("the bundled font loads even under a strict page policy", async ({ meet, worker }) => {

@@ -17,7 +17,9 @@
   const HOST_ID = "meet-clean-view";
   const NOTE_ID = "meet-clean-view-note";
   const SVG_NS = "http://www.w3.org/2000/svg";
-  const IDLE_MS = 2600; // controls fade this long after the mouse stops
+  const IDLE_MS = 2400; // controls fade this long after the mouse stops
+  const DOCK_IDLE_MS = 4000; // ...a little longer when the mouse stopped on the controls
+  const MOVE_PX = 6; // smaller movements than this are a resting mouse trembling
   const INTRO_MS = 4200; // ...but stay longer right after turning on
   const TICK_MS = 500; // how often to look for the shared screen
   const LAYOUT_MS = 250; // how often to re-measure the parts of Meet kept on screen
@@ -36,16 +38,16 @@
   };
 
   const PALETTE = `
-    --cream: #fff1d6;
-    --mauve: #c9aebb;
-    --amber: #ffbe3d;
-    --plum: #1f0a17;
-    --glass: rgba(38, 14, 29, 0.74);
-    --line: rgba(255, 228, 196, 0.14);
+    --text: #f3f5f8;
+    --muted: #9ba3b0;
+    --accent: #7c9cff;
+    --ink: #0d0f13;
+    --glass: rgba(22, 24, 30, 0.62);
+    --line: rgba(255, 255, 255, 0.14);
     font-family: "Clean View Bricolage", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
     font-size: 14px;
     line-height: 1.3;
-    color: var(--cream);
+    color: var(--text);
     -webkit-font-smoothing: antialiased;
   `;
 
@@ -98,16 +100,16 @@
       justify-content: center;
       padding: 24px;
       text-align: center;
-      background: radial-gradient(52% 46% at 50% 40%, rgba(255, 190, 61, 0.1), transparent 72%), #000;
+      background: radial-gradient(52% 46% at 50% 40%, rgba(124, 156, 255, 0.12), transparent 72%), #000;
     }
     .stage.waiting .empty { display: flex; }
     .unlit {
       width: 136px;
       height: 86px;
       margin-bottom: 30px;
-      border: 2px solid rgba(255, 190, 61, 0.6);
+      border: 2px solid rgba(255, 255, 255, 0.55);
       border-radius: 14px;
-      box-shadow: 0 0 64px rgba(255, 190, 61, 0.22), inset 0 0 34px rgba(255, 190, 61, 0.1);
+      box-shadow: 0 0 64px rgba(124, 156, 255, 0.3), inset 0 0 34px rgba(124, 156, 255, 0.12);
       animation: breathe 2.8s ease-in-out infinite;
     }
     .empty-title {
@@ -120,7 +122,7 @@
       margin: 10px 0 0;
       max-width: 34ch;
       font-size: 15px;
-      color: var(--mauve);
+      color: var(--muted);
     }
 
     /* Short messages at the top. */
@@ -146,26 +148,28 @@
     }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-    /* The floating controls. */
+    /* The floating controls: one pane of dark glass. Nothing on it is coloured,
+       so it never competes with what is on screen. A control that is switched
+       on turns into a solid white tile. */
     .dock {
       position: absolute;
       left: 50%;
-      bottom: 28px;
+      bottom: 24px;
       display: flex;
       align-items: center;
-      gap: 2px;
+      gap: 4px;
       padding: 6px;
       border: 1px solid var(--line);
-      border-radius: 999px;
+      border-radius: 22px;
       background: var(--glass);
-      backdrop-filter: blur(22px) saturate(1.4);
-      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(28px) saturate(1.6);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 20px 48px rgba(0, 0, 0, 0.5);
       opacity: 0;
-      transform: translate(-50%, 14px);
-      transition: opacity 0.2s ease, transform 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+      transform: translate(-50%, 12px) scale(0.97);
+      transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.15);
       pointer-events: none;
     }
-    .stage.awake .dock { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+    .stage.awake .dock { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
 
     .btn {
       all: unset;
@@ -173,42 +177,43 @@
       position: relative;
       display: grid;
       place-items: center;
-      width: 44px;
-      height: 44px;
-      border-radius: 999px;
-      color: var(--cream);
+      width: 40px;
+      height: 40px;
+      border-radius: 14px;
+      color: rgba(255, 255, 255, 0.84);
       cursor: pointer;
       transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
     }
     .btn[hidden] { display: none; }
-    .btn:hover { background: rgba(255, 241, 214, 0.12); }
-    .btn:active { transform: scale(0.92); }
-    .btn:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-    .btn[aria-pressed="true"] { color: var(--amber); }
+    .btn:hover { background: rgba(255, 255, 255, 0.13); color: #fff; }
+    .btn:active { transform: scale(0.93); }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.94); color: var(--ink); }
+    .btn[aria-pressed="true"]:hover { background: #fff; color: var(--ink); }
 
     .btn.back {
       display: flex;
       gap: 8px;
       width: auto;
-      padding: 0 18px 0 13px;
-      background: var(--amber);
-      color: var(--plum);
-      font-size: 14px;
-      font-weight: 700;
+      padding: 0 15px 0 11px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #fff;
+      font-size: 13.5px;
+      font-weight: 600;
       letter-spacing: -0.005em;
       white-space: nowrap;
     }
-    .btn.back:hover { background: #ffd070; }
+    .btn.back:hover { background: rgba(255, 255, 255, 0.2); }
 
-    .sep { flex: none; width: 1px; height: 22px; margin: 0 6px; background: var(--line); }
+    .sep { flex: none; width: 1px; height: 20px; margin: 0 4px; background: rgba(255, 255, 255, 0.12); }
 
     svg {
       display: block;
-      width: 20px;
-      height: 20px;
+      width: 19px;
+      height: 19px;
       fill: none;
       stroke: currentColor;
-      stroke-width: 1.9;
+      stroke-width: 1.75;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
@@ -223,9 +228,9 @@
       gap: 8px;
       padding: 6px 7px 6px 11px;
       border: 1px solid var(--line);
-      border-radius: 10px;
-      background: var(--plum);
-      color: var(--cream);
+      border-radius: 11px;
+      background: rgba(13, 15, 19, 0.94);
+      color: var(--text);
       font-size: 12.5px;
       font-weight: 500;
       letter-spacing: 0;
@@ -243,7 +248,7 @@
       height: 20px;
       padding: 0 5px;
       border-radius: 6px;
-      background: rgba(255, 241, 214, 0.14);
+      background: rgba(255, 255, 255, 0.14);
       font-size: 11px;
       font-weight: 700;
     }
@@ -273,7 +278,7 @@
       padding: 12px 18px 12px 14px;
       border: 1px solid var(--line);
       border-radius: 16px;
-      background: var(--plum);
+      background: var(--ink);
       box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
       font-size: 14.5px;
       font-weight: 500;
@@ -284,8 +289,8 @@
       width: 26px;
       height: 18px;
       border-radius: 5px;
-      background: var(--amber);
-      box-shadow: 0 0 18px rgba(255, 190, 61, 0.5);
+      background: var(--accent);
+      box-shadow: 0 0 18px rgba(124, 156, 255, 0.55);
     }
     @keyframes drop { from { opacity: 0; transform: translate(-50%, -12px); } }
     @media (prefers-reduced-motion: reduce) { .note { animation: none; } }
@@ -318,7 +323,7 @@
   let idleTimer = 0;
   let toastTimer = 0;
   let noteTimer = 0;
-  let lastPointer = "";
+  let anchor = null; // where the mouse was when it last really moved
   let lastLayout = "";
   let callBarMark = null;
   let callBarSearched = 0;
@@ -649,10 +654,11 @@
     idleTimer = setTimeout(rest, ms);
   }
 
+  // The controls always fade once the mouse is still, even if it stopped on top
+  // of them. Only a button being used from the keyboard keeps them up.
   function rest() {
     if (!ui) return;
-    // Stay up while the mouse is on the controls or a button has keyboard focus.
-    if (ui.dock.matches(":hover") || ui.root.activeElement) {
+    if (ui.root.querySelector(":focus-visible")) {
       idleTimer = setTimeout(rest, 800);
       return;
     }
@@ -660,10 +666,12 @@
   }
 
   function onPointerMove(e) {
-    const at = e.screenX + "," + e.screenY;
-    if (at === lastPointer) return; // the page moved under a still mouse
-    lastPointer = at;
-    wake();
+    // Ignore the page shifting under a still mouse, and the few pixels a mouse
+    // drifts or trembles while nobody is touching it.
+    if (anchor && Math.hypot(e.screenX - anchor.x, e.screenY - anchor.y) < MOVE_PX) return;
+    anchor = { x: e.screenX, y: e.screenY };
+    if (ui.root.activeElement) ui.root.activeElement.blur(); // the mouse has taken over from the keyboard
+    wake(e.target.closest && e.target.closest(".dock") ? DOCK_IDLE_MS : IDLE_MS);
   }
 
   function isTyping(e) {
@@ -799,7 +807,7 @@
     ui = null;
     source = null;
     pinned = false;
-    lastPointer = "";
+    anchor = null;
     clearInterval(tickTimer);
     clearInterval(layoutTimer);
     clearTimeout(idleTimer);
