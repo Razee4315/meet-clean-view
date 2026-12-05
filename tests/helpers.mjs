@@ -111,7 +111,7 @@ export function windowState(worker) {
 // Open the popup as a normal tab, acting on the tab with the given id.
 export async function openPopup(context, extensionId, tabId) {
   const popup = await context.newPage();
-  await popup.setViewportSize({ width: 340, height: 700 });
+  await popup.setViewportSize({ width: 328, height: 700 });
   await popup.goto(`chrome-extension://${extensionId}/popup/popup.html?tab=${tabId}`);
   await popup.locator("body.ready").waitFor();
   return popup;

@@ -8,57 +8,50 @@
   <body>
     <!-- 1. On a Google Meet tab: choose what stays on screen. -->
     <main id="view-controls" hidden>
-      <section class="master">
+      <header class="master">
         <div>
-          <h1 class="small">Clean view</h1>
+          <h1>Clean view</h1>
           <p id="master-status" class="status">Only the shared screen</p>
         </div>
-        <button class="switch big" id="sw-on" role="switch" aria-checked="false" aria-label="Clean view"></button>
-      </section>
+        <button class="switch" id="sw-on" type="button" role="switch" aria-checked="false" aria-label="Clean view"></button>
+      </header>
 
-      <h2>Keep on screen</h2>
-      <div class="rows">
-        <label class="row">
-          <span class="row-text">
-            <span class="row-name">Chat</span>
-            <span class="row-hint" id="hint-chat">Meet's chat, beside the screen</span>
-          </span>
-          <button class="switch" id="sw-chat" role="switch" aria-checked="false" aria-label="Chat"></button>
-        </label>
-        <label class="row">
-          <span class="row-text">
-            <span class="row-name">Call buttons</span>
-            <span class="row-hint">Mic, camera and leave</span>
-          </span>
-          <button class="switch" id="sw-controls" role="switch" aria-checked="false" aria-label="Call buttons"></button>
-        </label>
+      <!-- A small picture of the browser window: what will be on screen. -->
+      <div class="preview" id="preview" aria-hidden="true">
+        <span class="pv-chrome"><i></i><i></i><i></i></span>
+        <span class="pv-page">
+          <span class="pv-top"></span>
+          <span class="pv-tile one"></span>
+          <span class="pv-tile two"></span>
+          <span class="pv-screen" id="pv-screen"><i></i><i></i></span>
+          <span class="pv-chat" id="pv-chat"><i></i><i></i><i></i><b></b></span>
+          <span class="pv-bar" id="pv-bar"><i></i><i></i><i></i><i class="hang-up"></i></span>
+        </span>
       </div>
+      <p class="caption" id="hint-chat">Showing only the shared screen</p>
 
-      <h2>Picture</h2>
-      <div class="rows">
-        <label class="row">
-          <span class="row-text">
-            <span class="row-name">Full screen</span>
-            <span class="row-hint">Hides Chrome's tabs and address bar</span>
-          </span>
-          <button class="switch" id="sw-fullscreen" role="switch" aria-checked="false" aria-label="Full screen"></button>
-        </label>
-        <label class="row">
-          <span class="row-text">
-            <span class="row-name">Fill the screen</span>
-            <span class="row-hint">Crops the edges, no black bars</span>
-          </span>
-          <button class="switch" id="sw-fill" role="switch" aria-checked="false" aria-label="Fill the screen"></button>
-        </label>
+      <div class="tiles">
+        <button class="tile" id="sw-chat" type="button" role="switch" aria-checked="false" aria-label="Chat">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7.5L8 19.2V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /></svg>
+          <span>Chat</span>
+        </button>
+        <button class="tile" id="sw-controls" type="button" role="switch" aria-checked="false" aria-label="Call buttons">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 8.5h11a3.5 3.5 0 0 1 0 7h-11a3.5 3.5 0 0 1 0-7z" /><path class="solid" d="M7 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z" /><path class="solid" d="M12 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z" /><path class="solid" d="M17 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z" /></svg>
+          <span>Call buttons</span>
+        </button>
+        <button class="tile" id="sw-fullscreen" type="button" role="switch" aria-checked="false" aria-label="Full screen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4" /><path d="M15 4h4a1 1 0 0 1 1 1v4" /><path d="M20 15v4a1 1 0 0 1-1 1h-4" /><path d="M9 20H5a1 1 0 0 1-1-1v-4" /></svg>
+          <span>Full screen</span>
+        </button>
+        <button class="tile" id="sw-fill" type="button" role="switch" aria-checked="false" aria-label="Fill the screen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M10 12H7m0 0l2-2m-2 2l2 2" /><path d="M14 12h3m0 0l-2-2m2 2l-2 2" /></svg>
+          <span>Fill the screen</span>
+        </button>
       </div>
-
-      <p class="tip-box">
-        <strong>Sharing a tab yourself?</strong> Open that tab and click this icon to share it without Chrome's
-        “Sharing this tab” bar.
-      </p>
 
       <p class="foot">
-        <span><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> turns clean view on and off.</span>
+        <span class="keys-line"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> turns it on and off</span>
+        <span>To share a tab without Chrome's “Sharing this tab” bar, open that tab and click this icon.</span>
       </p>
     </main>
 
@@ -100,16 +93,16 @@
       <h2>While clean view is on</h2>
       <dl class="keys">
         <div><dt><kbd>F</kbd></dt><dd>Full screen</dd></div>
-        <div><dt><kbd>C</kbd></dt><dd>Show or hide chat</dd></div>
-        <div><dt><kbd>B</kbd></dt><dd>Show or hide the call buttons</dd></div>
-        <div><dt><kbd>Z</kbd></dt><dd>Fill the screen, or fit the whole picture</dd></div>
+        <div><dt><kbd>C</kbd></dt><dd>Chat</dd></div>
+        <div><dt><kbd>B</kbd></dt><dd>Call buttons</dd></div>
+        <div><dt><kbd>Z</kbd></dt><dd>Fill or fit</dd></div>
         <div><dt><kbd>N</kbd></dt><dd>Next video</dd></div>
-        <div><dt><kbd>P</kbd></dt><dd>Pop out into a floating window</dd></div>
+        <div><dt><kbd>P</kbd></dt><dd>Pop out</dd></div>
         <div><dt><kbd>Esc</kbd></dt><dd>Back to Meet</dd></div>
       </dl>
 
-      <p class="foot">
-        <span><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> turns it on and off.</span>
+      <p class="foot split">
+        <span><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> on and off</span>
         <button id="change-shortcut" class="link" type="button">Change shortcut</button>
       </p>
     </main>

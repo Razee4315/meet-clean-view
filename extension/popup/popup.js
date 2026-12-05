@@ -33,9 +33,48 @@ function render(state) {
       ? "On. Meet is still running underneath."
       : "On. Waiting for a screen share.";
 
-  $("hint-chat").textContent =
-    state.settings.chat && !state.chatOpen ? "Open the chat in Meet: Ctrl + Alt + C" : "Meet's chat, beside the screen";
-  $("hint-chat").classList.toggle("warn", state.settings.chat && !state.chatOpen && state.on);
+  // One line under the picture: what is (or will be) on screen, or what is missing.
+  const chatMissing = state.settings.chat && !state.chatOpen;
+  const kept = ["chat", "controls"].filter((key) => state.settings[key]).map((key) => (key === "chat" ? "chat" : "call buttons"));
+  const list = kept.length === 2 ? "the screen, chat and call buttons" : kept.length ? `the screen and ${kept[0]}` : "only the screen";
+  $("hint-chat").textContent = chatMissing ? "Open the chat in Meet: Ctrl + Alt + C" : `${state.on ? "Showing" : "Will show"} ${list}`;
+  $("hint-chat").classList.toggle("warn", chatMissing && state.on);
+
+  drawPreview(state);
+}
+
+// The small picture of the browser window. Its pieces are moved here, in the
+// same way clean view lays out the real page, and CSS animates the change.
+const PREVIEW = { width: 296, height: 172, chrome: 14, chat: 82, bar: 28 };
+
+function drawPreview(state) {
+  const { on, settings } = state;
+  const full = on && settings.fullscreen;
+  const pv = $("preview");
+  pv.classList.toggle("on", on);
+  pv.classList.toggle("full", full);
+  pv.classList.toggle("chat", on && settings.chat);
+  pv.classList.toggle("chat-closed", on && settings.chat && !state.chatOpen);
+  pv.classList.toggle("bar", on && settings.controls);
+
+  const width = PREVIEW.width;
+  const height = PREVIEW.height - (full ? 0 : PREVIEW.chrome);
+  let screen = { x: 10, y: 22, w: 212, h: height - 54 }; // a tile in Meet's own layout
+  if (on) {
+    const w = width - (settings.chat ? PREVIEW.chat : 0);
+    const h = height - (settings.controls ? PREVIEW.bar : 0);
+    const fitW = Math.min(w, (h * 16) / 9);
+    screen = settings.fill ? { x: 0, y: 0, w, h } : { x: (w - fitW) / 2, y: (h - (fitW * 9) / 16) / 2, w: fitW, h: (fitW * 9) / 16 };
+    place($("pv-chat"), { x: w + 4, y: 4, w: PREVIEW.chat - 8, h: h - 8 });
+  }
+  place($("pv-screen"), screen);
+}
+
+function place(node, box) {
+  node.style.left = box.x + "px";
+  node.style.top = box.y + "px";
+  node.style.width = box.w + "px";
+  node.style.height = box.h + "px";
 }
 
 async function controls(tab) {

@@ -8,7 +8,7 @@ import { launch, pressShortcut, meetTabId, otherTabId, openPopup, MEET_URL, OTHE
 const docs = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "docs");
 await mkdir(docs, { recursive: true });
 const shot = (page, name) => page.screenshot({ path: path.join(docs, name) });
-const fit = async (popup) => popup.setViewportSize({ width: 340, height: await popup.evaluate(() => Math.ceil(document.querySelector("main:not([hidden])").getBoundingClientRect().height)) });
+const fit = async (popup) => popup.setViewportSize({ width: 328, height: await popup.evaluate(() => Math.ceil(document.querySelector("main:not([hidden])").getBoundingClientRect().height)) });
 
 const kit = await launch({ viewport: { width: 1280, height: 720 } });
 const page = kit.page;

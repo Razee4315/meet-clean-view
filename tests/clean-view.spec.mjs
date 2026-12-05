@@ -580,7 +580,7 @@ test.describe("the menu on the toolbar icon", () => {
     const popup = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
     await expect(popup.getByText("Open the chat in Meet: Ctrl + Alt + C")).toBeVisible();
     await fake(meet, "openChat");
-    await expect(popup.getByText("Meet's chat, beside the screen")).toBeVisible({ timeout: 4000 });
+    await expect(popup.getByText("Will show the screen and chat")).toBeVisible({ timeout: 4000 });
   });
 
   test("with no Meet call open it explains itself and opens Google Meet", async ({ browserKit, extensionId, worker }) => {
