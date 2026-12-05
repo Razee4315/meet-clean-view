@@ -335,6 +335,8 @@ test.describe("keeping the call buttons on screen", () => {
     await page.goto(MEET_URL + "?share&cam&chat");
     await turnOn(page, worker);
     await page.keyboard.press("b");
+    expect(await page.evaluate(() => window.keys)).not.toContain("b"); // clean view took the key
+    await expect.poll(() => view(page).then((v) => v.controlsOn)).toBe(true);
     await expect.poll(() => view(page).then((v) => v.stage)).toEqual({ left: 0, top: 0, right: PANEL.left, bottom: BAR_TOP });
     expect(await topAt(page, PANEL.centerX, PANEL.centerY)).toBe("messages");
     expect(await topAt(page, 300, 680)).toBe("controls");

@@ -397,9 +397,19 @@
     } catch {}
   }
 
-  function save() {
+  // Settings changed since this script started. A change can come in before the
+  // saved settings have been read; what the person just chose then wins.
+  const touched = new Set();
+
+  function save(keys) {
+    const changed = {};
+    for (const key of keys) {
+      touched.add(key);
+      changed[key] = settings[key];
+    }
+    if (!keys.length) return;
     try {
-      chrome.storage.local.set(settings).catch(() => {});
+      chrome.storage.local.set(changed).catch(() => {});
     } catch {}
   }
 
@@ -591,9 +601,11 @@
 
   // Change one or more settings, from the keyboard, the dock or the popup.
   function change(patch, announce) {
+    const changed = [];
     for (const key of Object.keys(DEFAULTS)) {
       if (!(key in patch) || settings[key] === !!patch[key]) continue;
       settings[key] = !!patch[key];
+      changed.push(key);
       if (key === "fullscreen" && ui) tellBackground({ type: "window", fullscreen: settings.fullscreen });
       if (key === "chat" && settings.chat && ui && !findSidePanel()) {
         const opening = tryOpenChat();
@@ -606,7 +618,7 @@
         if (key === "controls") toast(settings.controls ? "Call buttons stay on screen" : "Call buttons hidden");
       }
     }
-    save();
+    save(changed);
     applySettings();
   }
 
@@ -696,7 +708,7 @@
     // Keep the setting in step when the user presses F11 themselves.
     if (settings.fullscreen !== fullscreenQuery.matches) {
       settings.fullscreen = fullscreenQuery.matches;
-      save();
+      save(["fullscreen"]);
     }
     showFullscreenState();
     lastLayout = "";
@@ -947,7 +959,7 @@
   // Remember choices between calls.
   try {
     chrome.storage.local.get(DEFAULTS).then((saved) => {
-      for (const key of Object.keys(DEFAULTS)) settings[key] = !!saved[key];
+      for (const key of Object.keys(DEFAULTS)) if (!touched.has(key)) settings[key] = !!saved[key];
       applySettings();
       if (ui && settings.fullscreen) tellBackground({ type: "window", fullscreen: true });
     });
