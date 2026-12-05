@@ -165,7 +165,7 @@ Other scripts: `npm run icons` redraws the toolbar icons, `npm run shots` retake
 
 ## Website
 
-The `site` folder is a one-page website for the extension. It needs no build step: any static file server can show it.
+The `site` folder is a one-page website for the extension, live at <https://razee4315.github.io/meet-clean-view/>. Every push to `main` that touches the site or the extension publishes it again through the Website workflow. It needs no build step: any static file server can show it.
 
 ```
 npm run site        serves it at http://localhost:4173 (uses Python's built-in server)
