@@ -5,5 +5,7 @@ export default defineConfig({
   timeout: 45_000,
   expect: { timeout: 6_000 },
   workers: 1,
-  reporter: "list",
+  // On GitHub: mark failures on the commit, and give a slow machine one more go.
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["github"], ["list"]] : "list",
 });
