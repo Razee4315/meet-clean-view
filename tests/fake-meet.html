@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Fake Meet</title>
+    <!--
+      A stand-in for a Google Meet call, served at https://meet.google.com/ during tests.
+      It has a top bar, a big "shared screen" video, a small camera tile, a hidden video
+      and bottom controls. Videos are fed from animated canvases.
+    -->
+    <style nonce="fake">
+      body { margin: 0; background: #202124; color: #e8eaed; font-family: sans-serif; }
+      .top { height: 56px; padding: 18px 24px; box-sizing: border-box; }
+      .grid { display: flex; gap: 16px; padding: 0 24px; align-items: flex-start; }
+      video { background: #000; border-radius: 12px; }
+      #share { width: 820px; height: 461px; }
+      #cam { width: 240px; height: 135px; }
+      #ghost { display: none; }
+      .controls { display: flex; gap: 12px; justify-content: center; padding: 20px; }
+      .controls button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #3c4043; color: #fff; }
+      .controls .leave { width: 72px; border-radius: 24px; background: #ea4335; }
+      /* A hostile page rule: clean view must still show up. */
+      html > div { display: none; opacity: 0; visibility: hidden; }
+    </style>
+  </head>
+  <body>
+    <div class="top" id="top">11:21 PM | coe-yyqq-qgo</div>
+    <div class="grid">
+      <video id="share" autoplay muted playsinline></video>
+      <video id="cam" autoplay muted playsinline></video>
+      <video id="ghost" autoplay muted playsinline></video>
+    </div>
+    <div class="controls" id="controls">
+      <button id="mic">Mic</button>
+      <button id="camera">Cam</button>
+      <button class="leave" id="leave">Leave</button>
+      <input id="chat" placeholder="Send a message" />
+    </div>
+
+    <script nonce="fake">
+      // Every key the page itself receives, so tests can see what leaks through.
+      window.keys = [];
+      document.addEventListener("keydown", (e) => window.keys.push((e.ctrlKey ? "ctrl+" : "") + e.key.toLowerCase()));
+
+      const $ = (id) => document.getElementById(id);
+
+      function feed(kind, width = 1280, height = 720) {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const g = canvas.getContext("2d");
+        let frame = 0;
+        const draw = () => {
+          frame++;
+          if (kind === "slide") {
+            const sky = g.createLinearGradient(0, 0, 0, height);
+            sky.addColorStop(0, "#23395b");
+            sky.addColorStop(0.62, "#d98e73");
+            sky.addColorStop(1, "#f6d8a8");
+            g.fillStyle = sky;
+            g.fillRect(0, 0, width, height);
+            g.fillStyle = "#fbe7b5";
+            g.beginPath();
+            g.arc(width * 0.72, height * 0.56, 86, 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = "#1b2238";
+            g.beginPath();
+            g.moveTo(0, height);
+            g.lineTo(0, height * 0.78);
+            g.lineTo(width * 0.22, height * 0.6);
+            g.lineTo(width * 0.4, height * 0.76);
+            g.lineTo(width * 0.58, height * 0.64);
+            g.lineTo(width * 0.8, height * 0.8);
+            g.lineTo(width, height * 0.7);
+            g.lineTo(width, height);
+            g.fill();
+            g.fillStyle = "#fff6e0";
+            g.font = "700 76px sans-serif";
+            g.fillText("Trip plan: day one", 84, 170);
+            g.font = "34px sans-serif";
+            g.fillText("Leave at sunrise, reach the ridge by noon", 88, 232);
+          } else {
+            g.fillStyle = kind === "cam" ? "#12406b" : kind === "ghost" ? "#333333" : "#7a1f3d";
+            g.fillRect(0, 0, width, height);
+            g.fillStyle = "#fff";
+            g.font = "bold 84px sans-serif";
+            g.fillText(kind.toUpperCase(), 70, height / 2);
+          }
+          // A moving dot keeps frames flowing.
+          g.fillStyle = "rgba(255,255,255,0.9)";
+          g.fillRect(20 + (frame % 40), height - 30, 10, 10);
+        };
+        draw();
+        const timer = setInterval(draw, 100);
+        const stream = canvas.captureStream(10);
+        stream.stopFeed = () => {
+          clearInterval(timer);
+          stream.getTracks().forEach((t) => t.stop());
+        };
+        return stream;
+      }
+
+      function start(id, kind, w, h) {
+        stop(id);
+        $(id).srcObject = feed(kind, w, h);
+        return $(id).srcObject.id;
+      }
+
+      function stop(id) {
+        const video = $(id);
+        if (video.srcObject) video.srcObject.stopFeed();
+        video.srcObject = null;
+      }
+
+      window.fake = {
+        startShare: (kind = "share") => start("share", kind),
+        stopShare: () => stop("share"),
+        startCam: () => start("cam", "cam", 640, 360),
+        stopCam: () => stop("cam"),
+        startGhost: () => start("ghost", "ghost", 640, 360),
+        id: (name) => ($(name).srcObject ? $(name).srcObject.id : null),
+      };
+
+      const want = new URLSearchParams(location.search);
+      if (want.has("share")) window.fake.startShare(want.get("share") || "share");
+      if (want.has("cam")) window.fake.startCam();
+      if (want.has("ghost")) window.fake.startGhost();
+    </script>
+  </body>
+</html>
