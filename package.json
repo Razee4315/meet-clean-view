@@ -7,7 +7,9 @@
   "scripts": {
     "test": "playwright test",
     "icons": "node scripts/make-icons.mjs",
-    "shots": "node scripts/screenshots.mjs"
+    "shots": "node scripts/screenshots.mjs",
+    "site:zip": "node scripts/pack-site.mjs",
+    "site": "python -m http.server 4173 --directory site"
   },
   "devDependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",

@@ -148,6 +148,7 @@ extension/        the extension itself (this is the folder you load in Chrome)
 tests/            automated tests and the fake Meet page they run against
 scripts/          icon and screenshot generators
 docs/readme/      README pictures
+site/             the website (one page, plain HTML, CSS and JavaScript)
 ```
 
 `content.js` puts a full-window black layer over the Meet page and plays a muted copy of the shared screen's video stream in it; Meet keeps playing the sound. The layer lives in its own shadow DOM so Meet's styles and the extension's cannot affect each other.
@@ -162,8 +163,19 @@ npm test
 
 Other scripts: `npm run icons` redraws the toolbar icons, `npm run shots` retakes the screenshots in `docs/readme`.
 
+## Website
+
+The `site` folder is a one-page website for the extension. It needs no build step: any static file server can show it.
+
+```
+npm run site        serves it at http://localhost:4173 (uses Python's built-in server)
+npm run site:zip    packs the extension folder into site/clean-view.zip, the file the Download button gives out
+```
+
+Run `npm run site:zip` again after changing anything in `extension`, so the download stays current. The page loads GSAP and Lenis from jsDelivr for its animation; without them, or with reduced motion switched on, it shows the same content standing still.
+
 ## Credits
 
 The extension's text is set in [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) by Mathieu Triay, used under the SIL Open Font License (`extension/fonts/LICENSE.txt`).
 
-The cut-paper illustrations on this page, and the night scene used as the shared screen, were made with an AI image generator. The screenshots themselves are real.
+The cut-paper illustrations on this page and on the website, and the night scene used as the shared screen, were made with an AI image generator. The screenshots themselves are real.

@@ -32,7 +32,7 @@ jobs:
       - name: Check the manifest and scripts load
         run: |
           node -e "JSON.parse(require('fs').readFileSync('extension/manifest.json','utf8'))"
-          for f in extension/*.js extension/popup/*.js; do node --check "$f"; done
+          for f in extension/*.js extension/popup/*.js site/js/*.js scripts/*.mjs; do node --check "$f"; done
 
       - name: Install Chromium
         run: npx playwright install --with-deps chromium

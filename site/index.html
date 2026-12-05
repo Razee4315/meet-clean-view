@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clean View for Google Meet</title>
+    <meta name="description" content="A Chrome extension that clears Google Meet's bars, tiles and buttons off the screen you are sharing, and shares a tab without Chrome's sharing bar." />
+    <meta property="og:title" content="Clean View for Google Meet" />
+    <meta property="og:description" content="Your shared screen, buried under Meet. One key clears it." />
+    <meta property="og:image" content="assets/share.jpg" />
+    <meta name="theme-color" content="#0a0a0b" />
+    <link rel="icon" type="image/png" href="assets/icon.png" />
+    <link rel="preload" href="assets/bricolage.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="assets/scene.webp" as="image" />
+    <link rel="stylesheet" href="css/site.css" />
+    <script>
+      // Hide the pieces that animate in, before the first paint. site.js shows them again.
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("will-move");
+    </script>
+  </head>
+  <body>
+    <svg class="sprite" aria-hidden="true">
+      <symbol id="i-present" viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M12 14V9m0 0l-2.5 2.5M12 9l2.5 2.5" /><path d="M8 20h8" /></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3z" /><path d="M6 11a6 6 0 0 0 12 0" /><path d="M12 17v3" /></symbol>
+      <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 7h10a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" /><path d="M15 10.5l5-3v9l-5-3" /></symbol>
+      <symbol id="i-cc" viewBox="0 0 24 24"><path d="M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z" /><path d="M7 11h3M13 11h4M7 14h5M15 14h2" /></symbol>
+      <symbol id="i-smile" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z" /><path d="M8.5 14a4 4 0 0 0 7 0" /><path d="M9 10h.01M15 10h.01" /></symbol>
+      <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 13.5V6.4a1.2 1.2 0 0 1 2.4 0V11V5.2a1.2 1.2 0 0 1 2.4 0V11V6.4a1.2 1.2 0 0 1 2.4 0V12V9a1.2 1.2 0 0 1 2.4 0v5.5a6 6 0 0 1-6 6c-2.3 0-3.9-1-5-3L4.9 14a1.3 1.3 0 0 1 2.2-1.4z" /></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><path stroke-width="2.6" d="M12 6h.01M12 12h.01M12 18h.01" /></symbol>
+      <symbol id="i-leave" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M3 14.2c5.2-4.6 12.8-4.6 18 0l-2.1 2.6-3.6-1.5v-2.6c-2.2-.6-4.4-.6-6.6 0v2.6l-3.6 1.5z" /></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z" /><path d="M12 11v5.5M12 7.8h.01" /></symbol>
+      <symbol id="i-people" viewBox="0 0 24 24"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><path d="M16 11a2.6 2.6 0 0 0 0-5.2" /><path d="M17.2 14.6a4.6 4.6 0 0 1 3.3 4.4" /></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7.5L8 19.2V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="M4.5 19.5l16-7.5-16-7.5v5.8l9 1.7-9 1.7z" /></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+      <symbol id="i-buttons" viewBox="0 0 24 24"><path d="M6.5 8.5h11a3.5 3.5 0 0 1 0 7h-11a3.5 3.5 0 0 1 0-7z" /><path fill="currentColor" stroke="none" d="M7 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2zM12 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2zM17 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z" /></symbol>
+      <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4" /><path d="M15 4h4a1 1 0 0 1 1 1v4" /><path d="M20 15v4a1 1 0 0 1-1 1h-4" /><path d="M9 20H5a1 1 0 0 1-1-1v-4" /></symbol>
+      <symbol id="i-fill" viewBox="0 0 24 24"><path d="M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M10 12H7m0 0l2-2m-2 2l2 2" /><path d="M14 12h3m0 0l-2-2m2 2l-2 2" /></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6" /></symbol>
+      <symbol id="i-forward" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6" /></symbol>
+      <symbol id="i-reload" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" /><path d="M19 4.5V8h-3.5" /></symbol>
+    </svg>
+
+    <a class="skip" href="#choose">Skip to the features</a>
+
+    <header class="nav" id="nav">
+      <a class="brand" href="#top"><img src="assets/icon.png" width="26" height="26" alt="" />Clean View</a>
+      <a class="btn btn-small" href="clean-view.zip" download>Download</a>
+    </header>
+
+    <main>
+      <section class="hero" id="top">
+        <div class="hero-copy" id="hero-copy">
+          <h1 class="headline" id="headline">Google Meet buries the screen you share.</h1>
+          <p class="hero-sub" data-intro>Clean View is a Chrome extension that clears it away with one key.</p>
+          <p class="hero-actions" data-intro><a class="btn" href="clean-view.zip" download>Download for Chrome</a></p>
+        </div>
+
+        <div class="captions" id="captions">
+          <p class="cap"><span>You share a tab to watch it together.</span></p>
+          <p class="cap"><span>Chrome lays a bar across the top.</span></p>
+          <p class="cap"><span>Meet adds a label, and everyone's faces.</span></p>
+          <p class="cap"><span>Then a row of buttons.</span></p>
+          <p class="cap cap-still"><span>Your screen is left with <b id="share-left">about half</b> of the window.</span></p>
+          <p class="cap cap-keys"><span><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd></span></p>
+        </div>
+
+        <div class="call-pose" id="call-pose">
+          <div class="call" id="call" role="img" aria-label="A Google Meet call in a browser window. The shared screen is one tile, surrounded by Chrome's sharing bar, browser tabs, a presenting label, camera tiles and a row of call buttons.">
+            <div class="call-screen" id="screen"><img src="assets/scene.webp" width="1536" height="864" alt="" /></div>
+
+            <div class="piece" data-piece="sharebar">
+              <div class="piece-in sharebar">
+                <svg><use href="#i-present" /></svg>
+                <span>Sharing this tab to meet.google.com</span>
+                <b>Stop sharing</b>
+                <em>Hide</em>
+              </div>
+            </div>
+
+            <div class="piece" data-piece="chrome">
+              <div class="piece-in chrome">
+                <div class="tabs">
+                  <span class="tab on"><i></i>Meet: coe-yyqq-qgo<svg><use href="#i-close" /></svg></span>
+                  <span class="tab">Film night<svg><use href="#i-close" /></svg></span>
+                </div>
+                <div class="address">
+                  <svg><use href="#i-back" /></svg><svg><use href="#i-forward" /></svg><svg><use href="#i-reload" /></svg>
+                  <span class="url">meet.google.com/coe-yyqq-qgo</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="call-page">
+              <div class="piece chip-row" data-piece="chip">
+                <div class="piece-in"><span class="chip"><svg><use href="#i-present" /></svg>Amina is presenting</span></div>
+              </div>
+              <div class="call-grid">
+                <div class="slot" id="slot">
+                  <i class="ring" id="ring"></i>
+                  <div class="piece name-row" data-piece="chip"><span class="piece-in name">Amina (presentation)</span></div>
+                </div>
+                <div class="piece people" data-piece="tiles">
+                  <div class="piece-in people-in">
+                    <div class="person"><span class="avatar a">Z</span><em>Zoe</em></div>
+                    <div class="person"><span class="avatar b">A</span><em>Amina</em></div>
+                    <div class="person"><span class="avatar c">Y</span><em>You</em></div>
+                  </div>
+                </div>
+              </div>
+              <div class="piece" data-piece="controls">
+                <div class="piece-in controls">
+                  <span class="meta">11:21 PM<b>|</b>coe-yyqq-qgo</span>
+                  <span class="buttons">
+                    <i><svg><use href="#i-mic" /></svg></i>
+                    <i><svg><use href="#i-cam" /></svg></i>
+                    <i class="opt"><svg><use href="#i-cc" /></svg></i>
+                    <i class="opt"><svg><use href="#i-smile" /></svg></i>
+                    <i><svg><use href="#i-present" /></svg></i>
+                    <i class="opt"><svg><use href="#i-hand" /></svg></i>
+                    <i><svg><use href="#i-more" /></svg></i>
+                    <i class="leave"><svg><use href="#i-leave" /></svg></i>
+                  </span>
+                  <span class="side">
+                    <svg><use href="#i-info" /></svg><svg><use href="#i-people" /></svg><svg><use href="#i-chat" /></svg>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-end" id="hero-end">
+          <p class="end-title"><span class="mask"><span>Lights down, screen up.</span></span></p>
+          <p class="end-sub">The whole window, with one key.</p>
+        </div>
+      </section>
+
+      <section class="choose" id="choose">
+        <div class="wrap">
+          <h2 class="title" data-lines>Keep the chat. Or keep nothing.</h2>
+          <p class="lede" data-reveal>You choose what stays beside the screen. Try it: click a tile or press its key.</p>
+
+          <div class="demo-wrap" data-reveal>
+            <div class="demo" id="demo" role="img" aria-label="A small picture of the Meet window that follows your choices">
+              <div class="demo-chrome chrome">
+                <div class="tabs">
+                  <span class="tab on"><i></i>Meet: coe-yyqq-qgo<svg><use href="#i-close" /></svg></span>
+                  <span class="tab">Film night<svg><use href="#i-close" /></svg></span>
+                </div>
+                <div class="address">
+                  <svg><use href="#i-back" /></svg><svg><use href="#i-forward" /></svg><svg><use href="#i-reload" /></svg>
+                  <span class="url">meet.google.com/coe-yyqq-qgo</span>
+                </div>
+              </div>
+              <div class="demo-page">
+                <span class="chip demo-chip"><svg><use href="#i-present" /></svg>Amina is presenting</span>
+                <div class="person demo-person"><span class="avatar a">Z</span><em>Zoe</em></div>
+                <div class="chatpanel">
+                  <div class="chat-head"><span>In-call messages</span><svg><use href="#i-close" /></svg></div>
+                  <div class="chat-note">Messages are only seen by people in the call.</div>
+                  <div class="chat-msgs">
+                    <p><b>You</b>Can you see my screen?</p>
+                    <p><b>Zoe</b>Yes, all good</p>
+                    <p><b>You</b>Starting it now</p>
+                  </div>
+                  <div class="chat-box"><span>Send a message</span><svg><use href="#i-send" /></svg></div>
+                </div>
+                <div class="controls demo-controls">
+                  <span class="meta">11:21 PM<b>|</b>coe-yyqq-qgo</span>
+                  <span class="buttons">
+                    <i><svg><use href="#i-mic" /></svg></i>
+                    <i><svg><use href="#i-cam" /></svg></i>
+                    <i class="opt"><svg><use href="#i-cc" /></svg></i>
+                    <i><svg><use href="#i-present" /></svg></i>
+                    <i><svg><use href="#i-more" /></svg></i>
+                    <i class="leave"><svg><use href="#i-leave" /></svg></i>
+                  </span>
+                  <span class="side">
+                    <svg><use href="#i-info" /></svg><svg><use href="#i-people" /></svg><svg><use href="#i-chat" /></svg>
+                  </span>
+                </div>
+                <div class="stage"><img src="assets/scene.webp" width="1536" height="864" alt="" loading="lazy" /></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel" role="group" aria-label="Clean view choices" data-reveal>
+            <button class="tile master" id="d-on" type="button" role="switch" aria-checked="true"><i class="switch" aria-hidden="true"></i><span>Clean view</span></button>
+            <button class="tile" type="button" role="switch" aria-checked="true" data-key="chat"><svg><use href="#i-chat" /></svg><span>Chat</span><kbd>C</kbd></button>
+            <button class="tile" type="button" role="switch" aria-checked="false" data-key="bar"><svg><use href="#i-buttons" /></svg><span>Call buttons</span><kbd>B</kbd></button>
+            <button class="tile" type="button" role="switch" aria-checked="false" data-key="full"><svg><use href="#i-full" /></svg><span>Full screen</span><kbd>F</kbd></button>
+            <button class="tile" type="button" role="switch" aria-checked="false" data-key="fill"><svg><use href="#i-fill" /></svg><span>Fill the screen</span><kbd>Z</kbd></button>
+          </div>
+          <p class="caption" id="d-caption" aria-live="polite">Showing the screen and chat</p>
+        </div>
+      </section>
+
+      <section class="facts" id="more">
+        <img class="facts-bg" src="assets/backdrop.webp" width="1536" height="1024" alt="" loading="lazy" />
+        <div class="wrap">
+          <h2 class="title" data-lines>The rest, briefly.</h2>
+          <ul class="facts-list">
+            <li class="fact">
+              <span class="fact-art"><img src="assets/spot-chat.webp" width="560" height="291" alt="" loading="lazy" /></span>
+              <h3>The real chat, beside the screen</h3>
+              <p>It is Meet's own chat panel, showing through. You read and type as usual.</p>
+            </li>
+            <li class="fact">
+              <span class="fact-art"><img src="assets/spot-share.webp" width="560" height="433" alt="" loading="lazy" /></span>
+              <h3>No “Sharing this tab” bar</h3>
+              <p>Chrome keeps that bar on screen, even in full screen. Start the share from Clean View's menu and it never appears.</p>
+            </li>
+            <li class="fact">
+              <span class="fact-art"><img src="assets/spot-keys.webp" width="560" height="402" alt="" loading="lazy" /></span>
+              <h3>A key for everything</h3>
+              <p><kbd>F</kbd> full screen, <kbd>C</kbd> chat, <kbd>B</kbd> call buttons, <kbd>Z</kbd> fill, <kbd>P</kbd> pop the screen out, <kbd>Esc</kbd> back to Meet.</p>
+            </li>
+            <li class="fact">
+              <span class="fact-art"><img src="assets/spot-private.webp" width="560" height="385" alt="" loading="lazy" /></span>
+              <h3>Meet stays as it is</h3>
+              <p>Clean View is a layer on your own screen. Nobody else in the call sees a difference, and it sends nothing anywhere.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="install" id="install">
+        <div class="wrap">
+          <h2 class="title" data-lines>Three steps to install.</h2>
+          <ol class="steps">
+            <li>
+              <h3>Download and unzip</h3>
+              <p><a class="link" href="clean-view.zip" download>clean-view.zip</a> holds one folder, the extension.</p>
+            </li>
+            <li>
+              <h3>Open chrome://extensions</h3>
+              <p>Turn on Developer mode, at the top right of that page.</p>
+            </li>
+            <li>
+              <h3>Load unpacked</h3>
+              <p>Choose the unzipped folder, then pin Clean View to the toolbar.</p>
+            </li>
+          </ol>
+          <p class="after-steps" data-reveal>Then join a call and press <kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd>.</p>
+        </div>
+      </section>
+
+      <section class="closing" aria-label="Download">
+        <div class="cinema">
+          <div class="cinema-in" id="cinema-in">
+            <img src="assets/cinema.webp" width="1536" height="1024" alt="A small paper cinema: empty seats facing a blue screen" loading="lazy" />
+            <div class="cinema-screen">
+              <p class="title">Now showing:<br />only your screen.</p>
+              <a class="btn btn-ink" href="clean-view.zip" download>Download for Chrome</a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-row">
+        <p><img src="assets/icon.png" width="22" height="22" alt="" />Clean View for Google Meet <span>3.0.0</span></p>
+        <p><a class="link" href="https://github.com/Razee4315/meet-clean-view">Source on GitHub</a></p>
+      </div>
+      <p class="wrap fine">Not made by Google and not connected with it. Google Meet and Chrome are trademarks of Google LLC. The call pictured on this page is a stand-in drawn for it, not a real call. The paper illustrations were made with an AI image generator. Set in Bricolage Grotesque by Mathieu Triay.</p>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/ScrollTrigger.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/SplitText.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/lenis@1/dist/lenis.min.js"></script>
+    <script src="js/site.js"></script>
+  </body>
+</html>
