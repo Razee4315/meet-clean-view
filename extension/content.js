@@ -1,8 +1,10 @@
 // Clean View for Google Meet: the page side.
 //
-// Clean view is a black layer over the whole Meet page that plays a copy of the
+// Clean view is a black layer over the Meet page that plays a copy of the
 // shared screen. Meet keeps running untouched underneath, so leaving clean view
-// brings every button back exactly as it was.
+// brings every button back exactly as it was. Parts of Meet you choose to keep
+// (the chat panel, the call buttons) show through holes cut in that layer, so
+// they are the real thing and work as usual.
 (() => {
   // Loading this file twice (for example after the extension updates) replaces
   // the old copy instead of stacking a second one on top.
@@ -13,29 +15,56 @@
   }
 
   const HOST_ID = "meet-clean-view";
+  const NOTE_ID = "meet-clean-view-note";
   const SVG_NS = "http://www.w3.org/2000/svg";
   const IDLE_MS = 2600; // controls fade this long after the mouse stops
   const INTRO_MS = 4200; // ...but stay longer right after turning on
-  const TICK_MS = 500;
+  const TICK_MS = 500; // how often to look for the shared screen
+  const LAYOUT_MS = 250; // how often to re-measure the parts of Meet kept on screen
+  const CALL_BAR_FALLBACK = 88; // height of Meet's button row when it cannot be found
 
-  // Colours and type live on .stage, not :host: the host element is reset with
-  // "all: initial" (so Meet's styles can't touch it), which would wipe them out.
+  const EVENT_ID = "clean-view:share-id";
+  const EVENT_STATE = "clean-view:share-state";
+  const EVENT_PING = "clean-view:ping";
+  const EVENT_PONG = "clean-view:pong";
+
+  const DEFAULTS = {
+    chat: true, // keep Meet's chat panel on screen when it is open
+    controls: false, // keep Meet's row of call buttons on screen
+    fill: false, // crop the picture to fill the space instead of fitting it
+    fullscreen: false, // go full screen whenever clean view is on
+  };
+
+  const PALETTE = `
+    --cream: #fff1d6;
+    --mauve: #c9aebb;
+    --amber: #ffbe3d;
+    --plum: #1f0a17;
+    --glass: rgba(38, 14, 29, 0.74);
+    --line: rgba(255, 228, 196, 0.14);
+    font-family: "Clean View Bricolage", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.3;
+    color: var(--cream);
+    -webkit-font-smoothing: antialiased;
+  `;
+
+  // Colours and type are set inside the shadow root, not on :host: the host
+  // element is reset with "all: initial" (so Meet's styles can't touch it),
+  // which would wipe them out.
   const CSS = `
-    .stage {
-      --cream: #fff1d6;
-      --mauve: #c9aebb;
-      --amber: #ffbe3d;
-      --plum: #1f0a17;
-      --glass: rgba(38, 14, 29, 0.74);
-      --line: rgba(255, 228, 196, 0.14);
-      font-family: "Clean View Bricolage", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-      font-size: 14px;
-      line-height: 1.3;
-      color: var(--cream);
-      -webkit-font-smoothing: antialiased;
-    }
     *, *::before, *::after { box-sizing: border-box; }
 
+    .frame {
+      ${PALETTE}
+      position: absolute;
+      inset: 0;
+      background: #000;
+      animation: dim 0.16s ease-out both;
+    }
+    .frame.leaving { animation: lift 0.16s ease-in both; pointer-events: none; }
+
+    /* The part of the window that shows the shared screen. */
     .stage {
       position: absolute;
       inset: 0;
@@ -43,10 +72,9 @@
       background: #000;
       cursor: none;
       user-select: none;
-      animation: dim 0.16s ease-out both;
+      transition: right 0.22s ease, bottom 0.22s ease;
     }
     .stage.awake { cursor: default; }
-    .stage.leaving { animation: lift 0.16s ease-in both; pointer-events: none; }
 
     .screen {
       position: absolute;
@@ -100,6 +128,7 @@
       position: absolute;
       top: 28px;
       left: 50%;
+      max-width: calc(100% - 32px);
       padding: 9px 16px;
       border: 1px solid var(--line);
       border-radius: 999px;
@@ -108,6 +137,8 @@
       font-size: 14px;
       font-weight: 600;
       white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
       opacity: 0;
       transform: translate(-50%, -10px);
       transition: opacity 0.18s ease, transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.2);
@@ -169,7 +200,7 @@
     }
     .btn.back:hover { background: #ffd070; }
 
-    .sep { width: 1px; height: 22px; margin: 0 6px; background: var(--line); }
+    .sep { flex: none; width: 1px; height: 22px; margin: 0 6px; background: var(--line); }
 
     svg {
       display: block;
@@ -223,32 +254,74 @@
     @keyframes breathe { 50% { opacity: 0.55; transform: scale(0.97); } }
 
     @media (prefers-reduced-motion: reduce) {
-      .stage, .screen, .unlit { animation: none; }
-      .dock, .toast, .tip, .btn { transition: none; }
+      .frame, .screen, .unlit { animation: none; }
+      .stage, .dock, .toast, .tip, .btn { transition: none; }
     }
   `;
 
+  const NOTE_CSS = `
+    .note {
+      ${PALETTE}
+      position: fixed;
+      top: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: min(560px, calc(100vw - 32px));
+      padding: 12px 18px 12px 14px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--plum);
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+      font-size: 14.5px;
+      font-weight: 500;
+      animation: drop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+    }
+    .lamp {
+      flex: none;
+      width: 26px;
+      height: 18px;
+      border-radius: 5px;
+      background: var(--amber);
+      box-shadow: 0 0 18px rgba(255, 190, 61, 0.5);
+    }
+    @keyframes drop { from { opacity: 0; transform: translate(-50%, -12px); } }
+    @media (prefers-reduced-motion: reduce) { .note { animation: none; } }
+  `;
+
   // Icon outlines on a 24x24 grid. A leading "*" marks a filled shape.
+  const SCREEN = "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z";
   const ICONS = {
     back: ["M19 12H5", "M11 6l-6 6 6 6"],
-    fill: ["M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M10 12H7m0 0l2-2m-2 2l2 2", "M14 12h3m0 0l-2-2m2 2l-2 2"],
-    fit: ["M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "M8 9.5h8v5H8z"],
+    chat: ["M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7.5L8 19.2V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"],
+    controls: ["M6.5 8.5h11a3.5 3.5 0 0 1 0 7h-11a3.5 3.5 0 0 1 0-7z", "*M7 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z", "*M12 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z", "*M17 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z"],
+    fill: [SCREEN, "M10 12H7m0 0l2-2m-2 2l2 2", "M14 12h3m0 0l-2-2m2 2l-2 2"],
+    fit: [SCREEN, "M8 9.5h8v5H8z"],
     next: ["M17 3l3 3-3 3", "M4 11V9a3 3 0 0 1 3-3h13", "M7 21l-3-3 3-3", "M20 13v2a3 3 0 0 1-3 3H4"],
-    pip: ["M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "*M12 11.5h6v4.5h-6z"],
+    pip: [SCREEN, "*M12 11.5h6v4.5h-6z"],
     expand: ["M4 9V5a1 1 0 0 1 1-1h4", "M15 4h4a1 1 0 0 1 1 1v4", "M20 15v4a1 1 0 0 1-1 1h-4", "M9 20H5a1 1 0 0 1-1-1v-4"],
     shrink: ["M9 4v4a1 1 0 0 1-1 1H4", "M20 9h-4a1 1 0 0 1-1-1V4", "M15 20v-4a1 1 0 0 1 1-1h4", "M4 15h4a1 1 0 0 1 1 1v4"],
   };
 
-  const KEYS = { escape: "exit", f: "fullscreen", z: "fit", n: "next", p: "pip" };
+  const KEYS = { escape: "exit", f: "fullscreen", z: "fit", n: "next", p: "pip", c: "chat", b: "controls" };
 
+  const fullscreenQuery = window.matchMedia("(display-mode: fullscreen)");
+
+  let settings = { ...DEFAULTS };
   let ui = null; // everything on screen while clean view is on
   let source = null; // the Meet <video> being copied
   let pinned = false; // true once the user picked a video with N
-  let fill = false;
   let tickTimer = 0;
+  let layoutTimer = 0;
   let idleTimer = 0;
   let toastTimer = 0;
+  let noteTimer = 0;
   let lastPointer = "";
+  let lastLayout = "";
+  let callBarMark = null;
+  let callBarSearched = 0;
   const captured = new WeakMap();
 
   // ---- small helpers -------------------------------------------------------
@@ -258,6 +331,18 @@
     if (className) node.className = className;
     if (text) node.textContent = text;
     return node;
+  }
+
+  function sheet(css) {
+    const s = new CSSStyleSheet();
+    s.replaceSync(css);
+    return s;
+  }
+
+  // Set straight on the element, as "important", so no rule in Meet's own
+  // styles can win.
+  function pin(node, styles) {
+    for (const [prop, value] of Object.entries(styles)) node.style.setProperty(prop, value, "important");
   }
 
   function icon(name) {
@@ -298,12 +383,18 @@
     ui.toast.textContent = text;
     ui.toast.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => ui && ui.toast.classList.remove("show"), 1800);
+    toastTimer = setTimeout(() => ui && ui.toast.classList.remove("show"), 2200);
   }
 
-  function tellBackground(on) {
+  function tellBackground(message) {
     try {
-      chrome.runtime.sendMessage({ type: "state", on }).catch(() => {});
+      chrome.runtime.sendMessage(message).catch(() => {});
+    } catch {}
+  }
+
+  function save() {
+    try {
+      chrome.storage.local.set(settings).catch(() => {});
     } catch {}
   }
 
@@ -381,29 +472,137 @@
     ui.stage.classList.toggle("waiting", !ui.video.srcObject);
   }
 
-  // ---- actions --------------------------------------------------------------
+  // ---- finding the parts of Meet to keep on screen ---------------------------
+  //
+  // Meet's class names change often and its labels are translated, so these
+  // look for shapes instead: the chat is a tall, narrow box on the right that
+  // holds a text field; the call buttons are a wide row along the bottom that
+  // holds the hang-up button.
 
-  function exit() {
-    disable(true);
+  function findSidePanel() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const widest = Math.min(620, vw * 0.5);
+    const fields = document.querySelectorAll('textarea, [contenteditable="true"], [contenteditable=""], input[type="text"], input:not([type])');
+    for (const field of fields) {
+      const own = field.getBoundingClientRect();
+      if (own.width < 60 || own.height < 12) continue;
+      let panel = null;
+      for (let node = field.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+        const box = node.getBoundingClientRect();
+        if (box.width > widest) break;
+        if (box.width >= 240 && box.height >= Math.min(320, vh * 0.45)) panel = box;
+      }
+      if (panel && panel.left >= vw * 0.35 && panel.right <= vw + 1) {
+        const top = Math.max(0, Math.round(panel.top));
+        const left = Math.round(panel.left);
+        return { left, top, width: Math.min(vw, Math.round(panel.right)) - left, height: Math.min(vh, Math.round(panel.bottom)) - top };
+      }
+    }
+    return null;
   }
 
-  function toggleFullscreen() {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else ui.host.requestFullscreen().catch(() => toast("Full screen isn't available here"));
+  function findCallBar() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    if ((!callBarMark || !callBarMark.isConnected) && Date.now() - callBarSearched > 2000) {
+      callBarSearched = Date.now();
+      callBarMark =
+        [...document.querySelectorAll("i, span")].find((n) => n.childElementCount === 0 && n.textContent.trim() === "call_end") ||
+        document.querySelector('[aria-label="Leave call"]');
+    }
+    if (callBarMark && callBarMark.isConnected) {
+      for (let node = callBarMark.parentElement; node && node !== document.body; node = node.parentElement) {
+        const box = node.getBoundingClientRect();
+        if (box.width < vw * 0.8) continue;
+        if (box.height <= 200 && box.bottom >= vh - 4 && box.top > vh * 0.5) return { top: Math.floor(box.top) };
+        break;
+      }
+    }
+    return { top: vh - CALL_BAR_FALLBACK };
   }
 
-  function applyFit() {
-    ui.stage.classList.toggle("fill", fill);
-    relabel(ui.fit, fill ? "fit" : "fill", fill ? "Fit the whole picture" : "Fill the screen", fill);
+  function tryOpenChat() {
+    const opener = document.querySelector('button[aria-label="Chat with everyone"], button[aria-label="Chat"]');
+    if (opener) opener.click();
+    return !!opener;
   }
 
-  function toggleFit() {
-    fill = !fill;
-    applyFit();
-    toast(fill ? "Filling the screen" : "Showing the whole picture");
-    try {
-      chrome.storage.local.set({ fill }).catch(() => {});
-    } catch {}
+  function roundedHole(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    return (
+      `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}` +
+      `h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}z`
+    );
+  }
+
+  // Shrink the stage and cut holes in the black layer where Meet shows through.
+  function layout() {
+    if (!ui) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const bar = settings.controls ? findCallBar() : null;
+    let chat = settings.chat ? findSidePanel() : null;
+    if (chat && chat.left < vw * 0.4) chat = null; // too narrow a window to give up the space
+
+    const floor = bar ? bar.top : vh;
+    let holes = "";
+    if (bar) holes += `M0 ${bar.top}h${vw}v${vh - bar.top}h${-vw}z`;
+    if (chat) {
+      const height = Math.min(chat.top + chat.height, floor) - chat.top;
+      if (height > 40) holes += roundedHole(chat.left, chat.top, chat.width, height, 16);
+      else chat = null;
+    }
+
+    const right = chat ? vw - chat.left : 0;
+    const bottom = vh - floor;
+    const key = `${vw}x${vh}|${right}|${bottom}|${holes}`;
+    ui.chatShown = !!chat;
+    if (key === lastLayout) return;
+    lastLayout = key;
+
+    ui.stage.style.right = right + "px";
+    ui.stage.style.bottom = bottom + "px";
+    ui.host.style.setProperty("clip-path", holes ? `path(evenodd, "M0 0h${vw}v${vh}h${-vw}z${holes}")` : "none", "important");
+  }
+
+  // ---- settings and actions ----------------------------------------------------
+
+  function applySettings() {
+    if (!ui) return;
+    ui.stage.classList.toggle("fill", settings.fill);
+    relabel(ui.fit, settings.fill ? "fit" : "fill", settings.fill ? "Fit the whole picture" : "Fill the screen", settings.fill);
+    relabel(ui.chat, "chat", settings.chat ? "Hide chat" : "Show chat", settings.chat);
+    relabel(ui.controls, "controls", settings.controls ? "Hide call buttons" : "Show call buttons", settings.controls);
+    showFullscreenState();
+    layout();
+  }
+
+  function showFullscreenState() {
+    if (!ui) return;
+    const on = fullscreenQuery.matches;
+    relabel(ui.fullscreen, on ? "shrink" : "expand", on ? "Leave full screen" : "Full screen", on);
+  }
+
+  // Change one or more settings, from the keyboard, the dock or the popup.
+  function change(patch, announce) {
+    for (const key of Object.keys(DEFAULTS)) {
+      if (!(key in patch) || settings[key] === !!patch[key]) continue;
+      settings[key] = !!patch[key];
+      if (key === "fullscreen" && ui) tellBackground({ type: "window", fullscreen: settings.fullscreen });
+      if (key === "chat" && settings.chat && ui && !findSidePanel()) {
+        const opening = tryOpenChat();
+        if (announce) toast(opening ? "Opening chat" : "Open the chat in Meet with Ctrl + Alt + C");
+        announce = false;
+      }
+      if (announce && ui) {
+        if (key === "fill") toast(settings.fill ? "Filling the screen" : "Showing the whole picture");
+        if (key === "chat") toast(settings.chat ? "Chat stays on screen" : "Chat hidden");
+        if (key === "controls") toast(settings.controls ? "Call buttons stay on screen" : "Call buttons hidden");
+      }
+    }
+    save();
+    applySettings();
   }
 
   function nextVideo() {
@@ -431,7 +630,15 @@
     ui.video.requestPictureInPicture().catch(() => toast("Pop out isn't available here"));
   }
 
-  const ACTIONS = { exit, fullscreen: toggleFullscreen, fit: toggleFit, next: nextVideo, pip: togglePopOut };
+  const ACTIONS = {
+    exit: () => disable(),
+    fullscreen: () => change({ fullscreen: !fullscreenQuery.matches }),
+    fit: () => change({ fill: !settings.fill }, true),
+    chat: () => change({ chat: !settings.chat }, true),
+    controls: () => change({ controls: !settings.controls }, true),
+    next: nextVideo,
+    pip: togglePopOut,
+  };
 
   // ---- showing and hiding the controls ---------------------------------------
 
@@ -459,8 +666,14 @@
     wake();
   }
 
+  function isTyping(e) {
+    const target = e.composedPath ? e.composedPath()[0] : e.target;
+    return !!(target && target.nodeType === 1 && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+  }
+
   function onKeyDown(e) {
     if (!ui || e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+D etc. still reach Meet
+    if (isTyping(e)) return; // typing in Meet's chat
     const action = KEYS[(e.key || "").toLowerCase()];
     if (!action) return;
     e.preventDefault();
@@ -472,8 +685,14 @@
 
   function onFullscreenChange() {
     if (!ui) return;
-    const on = document.fullscreenElement === ui.host;
-    relabel(ui.fullscreen, on ? "shrink" : "expand", on ? "Leave full screen" : "Full screen", on);
+    // Keep the setting in step when the user presses F11 themselves.
+    if (settings.fullscreen !== fullscreenQuery.matches) {
+      settings.fullscreen = fullscreenQuery.matches;
+      save();
+    }
+    showFullscreenState();
+    lastLayout = "";
+    layout();
     wake();
   }
 
@@ -482,8 +701,7 @@
   function build() {
     const host = el("div");
     host.id = HOST_ID;
-    // Set straight on the element so no rule in Meet's own styles can win.
-    const pin = {
+    pin(host, {
       all: "initial",
       position: "fixed",
       inset: "0",
@@ -492,14 +710,12 @@
       visibility: "visible",
       opacity: "1",
       "pointer-events": "auto",
-    };
-    for (const [prop, value] of Object.entries(pin)) host.style.setProperty(prop, value, "important");
+    });
 
     const root = host.attachShadow({ mode: "open" });
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(CSS);
-    root.adoptedStyleSheets = [sheet];
+    root.adoptedStyleSheets = [sheet(CSS)];
 
+    const frame = el("div", "frame");
     const stage = el("div", "stage waiting");
 
     const video = el("video", "screen");
@@ -525,19 +741,20 @@
     back.classList.add("back");
     back.querySelector(".pic").after(el("span", "back-text", "Back to Meet"));
 
+    const chat = button("chat", "chat", "Show chat", "C");
+    const controls = button("controls", "controls", "Show call buttons", "B");
     const fit = button("fit", "fill", "Fill the screen", "Z");
     const next = button("next", "next", "Next video", "N");
     const pip = button("pip", "pip", "Pop out", "P");
     const fullscreen = button("fullscreen", "expand", "Full screen", "F");
-    fit.setAttribute("aria-pressed", "false");
     pip.setAttribute("aria-pressed", "false");
-    fullscreen.setAttribute("aria-pressed", "false");
     next.hidden = true;
     pip.hidden = !document.pictureInPictureEnabled;
 
-    dock.append(back, el("span", "sep"), fit, next, pip, fullscreen);
+    dock.append(back, el("span", "sep"), chat, controls, el("span", "sep"), fit, next, pip, fullscreen);
     stage.append(video, empty, toastBox, dock);
-    root.append(stage);
+    frame.append(stage);
+    root.append(frame);
 
     dock.addEventListener("mousedown", (e) => e.preventDefault()); // clicks don't steal focus
     dock.addEventListener("click", (e) => {
@@ -546,12 +763,12 @@
     });
     stage.addEventListener("pointermove", onPointerMove);
     stage.addEventListener("dblclick", (e) => {
-      if (!e.target.closest(".dock")) toggleFullscreen();
+      if (!e.target.closest(".dock")) ACTIONS.fullscreen();
     });
     video.addEventListener("enterpictureinpicture", () => relabel(pip, "pip", "Pop back in", true));
     video.addEventListener("leavepictureinpicture", () => relabel(pip, "pip", "Pop out", false));
 
-    return { host, root, stage, video, toast: toastBox, dock, fit, next, pip, fullscreen };
+    return { host, root, frame, stage, video, toast: toastBox, dock, chat, controls, fit, next, pip, fullscreen, chatShown: false };
   }
 
   function enable() {
@@ -560,57 +777,171 @@
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 
     ui = build();
-    applyFit();
+    lastLayout = "";
+    applySettings();
     document.documentElement.append(ui.host);
     window.addEventListener("keydown", onKeyDown, true);
-    document.addEventListener("fullscreenchange", onFullscreenChange);
+    window.addEventListener("resize", layout);
+    fullscreenQuery.addEventListener("change", onFullscreenChange);
 
     tickTimer = setInterval(tick, TICK_MS);
+    layoutTimer = setInterval(layout, LAYOUT_MS);
     tick();
     wake(INTRO_MS);
+
+    tellBackground({ type: "state", on: true });
+    if (settings.fullscreen) tellBackground({ type: "window", fullscreen: true });
   }
 
-  function disable(fromPage) {
+  function disable() {
     if (!ui) return;
-    const { host, root, stage, video } = ui;
+    const { host, root, frame, stage, video } = ui;
     ui = null;
     source = null;
     pinned = false;
     lastPointer = "";
     clearInterval(tickTimer);
+    clearInterval(layoutTimer);
     clearTimeout(idleTimer);
     clearTimeout(toastTimer);
     window.removeEventListener("keydown", onKeyDown, true);
-    document.removeEventListener("fullscreenchange", onFullscreenChange);
+    window.removeEventListener("resize", layout);
+    fullscreenQuery.removeEventListener("change", onFullscreenChange);
 
-    if (document.fullscreenElement === host) document.exitFullscreen().catch(() => {});
     if (root.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
 
+    frame.classList.add("leaving");
     stage.classList.add("leaving");
     setTimeout(() => {
       video.srcObject = null;
       host.remove();
     }, 180);
 
-    if (fromPage) tellBackground(false);
+    tellBackground({ type: "state", on: false });
+    // Put the window back, unless the user went full screen themselves.
+    tellBackground({ type: "window", fullscreen: false, onlyIfOurs: true });
   }
 
+  function state() {
+    return {
+      on: !!ui,
+      settings: { ...settings },
+      screen: !!(ui && ui.video.srcObject),
+      chatOpen: !!findSidePanel(),
+      fullscreen: fullscreenQuery.matches,
+      inCall: /^\/[a-z]{3,}-[a-z]{3,}-[a-z]{3,}/.test(location.pathname),
+    };
+  }
+
+  // ---- sharing a tab without Chrome's bar (see hook.js) -------------------------
+
+  // A small message at the top of the Meet page, separate from clean view.
+  function note(text, ms) {
+    clearTimeout(noteTimer);
+    document.querySelectorAll("#" + NOTE_ID).forEach((old) => old.remove());
+    if (!text) return;
+    const host = el("div");
+    host.id = NOTE_ID;
+    pin(host, { all: "initial", position: "fixed", inset: "0 0 auto 0", height: "0", "z-index": "2147483647", display: "block" });
+    const root = host.attachShadow({ mode: "open" });
+    root.adoptedStyleSheets = [sheet(NOTE_CSS)];
+    const box = el("div", "note");
+    box.setAttribute("role", "status");
+    box.append(el("span", "lamp"), el("span", "note-text", text));
+    root.append(box);
+    document.documentElement.append(host);
+    if (ms) noteTimer = setTimeout(() => note(""), ms);
+  }
+
+  function hookIsLoaded() {
+    let answered = false;
+    const hear = () => (answered = true);
+    document.addEventListener(EVENT_PONG, hear);
+    document.dispatchEvent(new Event(EVENT_PING)); // listeners run before this returns
+    document.removeEventListener(EVENT_PONG, hear);
+    return answered;
+  }
+
+  function onShareState(e) {
+    const what = String(e.detail || "");
+    if (what === "used") note("Sharing your tab. Chrome's sharing bar stays away.", 4500);
+    else if (what === "dropped") note("Sharing was not started in time, so it was cancelled.", 6000);
+    else if (what === "ended") note("");
+  }
+
+  // Hand the captured tab to the Meet page and wait until it holds it.
+  function receiveShare(id) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (result) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        document.removeEventListener(EVENT_STATE, hear);
+        resolve(result);
+      };
+      const hear = (e) => {
+        const what = String(e.detail || "");
+        if (what === "ready") finish({ ok: true });
+        else if (what.startsWith("failed:")) finish({ ok: false, error: what.slice(7) });
+      };
+      const timer = setTimeout(() => finish({ ok: false, error: "no-answer" }), 5000);
+      document.addEventListener(EVENT_STATE, hear);
+      document.dispatchEvent(new CustomEvent(EVENT_ID, { detail: id }));
+    }).then((result) => {
+      if (result.ok) {
+        note("Ready. Click Share screen in Meet: it starts straight away, with no Chrome bar.");
+        // Start it for the user when Meet's button can be found.
+        const present = document.querySelector('button[aria-label="Share screen"], button[aria-label="Present now"]');
+        if (present) present.click();
+      }
+      return result;
+    });
+  }
+
+  // ---- messages from the popup and the background worker ---------------------
+
   function onMessage(msg, _sender, reply) {
-    if (!msg || msg.type !== "toggle") return;
-    if (ui) disable(false);
-    else enable();
-    reply({ on: !!ui });
+    if (!msg) return;
+    switch (msg.type) {
+      case "toggle":
+        if (ui) disable();
+        else enable();
+        reply({ on: !!ui });
+        return;
+      case "get":
+        reply(state());
+        return;
+      case "set": {
+        const patch = msg.patch || {};
+        if ("on" in patch) {
+          if (patch.on) enable();
+          else disable();
+        }
+        change(patch, false);
+        reply(state());
+        return;
+      }
+      case "hook?":
+        reply({ hook: hookIsLoaded() });
+        return;
+      case "share-id":
+        receiveShare(String(msg.id || "")).then(reply);
+        return true;
+    }
   }
 
   // ---- start -----------------------------------------------------------------
 
   chrome.runtime.onMessage.addListener(onMessage);
+  document.addEventListener(EVENT_STATE, onShareState);
 
-  // Remember "fill" between calls.
+  // Remember choices between calls.
   try {
-    chrome.storage.local.get({ fill: false }).then((saved) => {
-      fill = !!saved.fill;
-      if (ui) applyFit();
+    chrome.storage.local.get(DEFAULTS).then((saved) => {
+      for (const key of Object.keys(DEFAULTS)) settings[key] = !!saved[key];
+      applySettings();
+      if (ui && settings.fullscreen) tellBackground({ type: "window", fullscreen: true });
     });
   } catch {}
 
@@ -626,7 +957,9 @@
 
   window.__meetCleanView = {
     destroy() {
-      disable(false);
+      disable();
+      note("");
+      document.removeEventListener(EVENT_STATE, onShareState);
       try {
         chrome.runtime.onMessage.removeListener(onMessage);
       } catch {}

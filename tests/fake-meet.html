@@ -5,20 +5,40 @@
     <title>Fake Meet</title>
     <!--
       A stand-in for a Google Meet call, served at https://meet.google.com/ during tests.
-      It has a top bar, a big "shared screen" video, a small camera tile, a hidden video
-      and bottom controls. Videos are fed from animated canvases.
+      It is laid out like Meet: a big "shared screen" video, a small camera tile, a chat
+      panel that slides in on the right, and a row of call buttons along the bottom.
+      Videos are fed from animated canvases.
     -->
     <style nonce="fake">
-      body { margin: 0; background: #202124; color: #e8eaed; font-family: sans-serif; }
+      html, body { height: 100%; }
+      body { margin: 0; background: #202124; color: #e8eaed; font-family: sans-serif; overflow: hidden; }
       .top { height: 56px; padding: 18px 24px; box-sizing: border-box; }
       .grid { display: flex; gap: 16px; padding: 0 24px; align-items: flex-start; }
       video { background: #000; border-radius: 12px; }
       #share { width: 820px; height: 461px; }
+      body.chat-open #share { width: 560px; height: 315px; }
       #cam { width: 240px; height: 135px; }
       #ghost { display: none; }
-      .controls { display: flex; gap: 12px; justify-content: center; padding: 20px; }
-      .controls button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #3c4043; color: #fff; }
+
+      #panel {
+        position: fixed; top: 16px; right: 16px; bottom: 96px; width: 360px; box-sizing: border-box;
+        display: none; flex-direction: column; padding: 20px; border-radius: 16px; background: #fff; color: #202124;
+      }
+      body.chat-open #panel { display: flex; }
+      #panel h2 { margin: 0 0 12px; font-size: 18px; font-weight: 500; }
+      #messages { flex: 1; overflow: auto; font-size: 14px; }
+      #messages p { margin: 0 0 8px; }
+      #composer { display: flex; padding: 6px 12px; border-radius: 24px; background: #f1f3f4; }
+      #chat { flex: 1; height: 36px; border: 0; background: transparent; resize: none; font: inherit; outline: none; }
+
+      .controls {
+        position: fixed; left: 0; right: 0; bottom: 0; height: 80px; box-sizing: border-box;
+        display: flex; gap: 12px; justify-content: center; align-items: center; background: #202124;
+      }
+      .controls button { width: 48px; height: 48px; border: 0; border-radius: 50%; background: #3c4043; color: #fff; font-size: 11px; }
       .controls .leave { width: 72px; border-radius: 24px; background: #ea4335; }
+      .controls i { font-style: normal; font-size: 9px; }
+
       /* A hostile page rule: clean view must still show up. */
       html > div { display: none; opacity: 0; visibility: hidden; }
     </style>
@@ -30,20 +50,49 @@
       <video id="cam" autoplay muted playsinline></video>
       <video id="ghost" autoplay muted playsinline></video>
     </div>
+
+    <aside id="panel">
+      <h2>In-call messages</h2>
+      <div id="messages"></div>
+      <div id="composer"><textarea id="chat" placeholder="Send a message"></textarea></div>
+    </aside>
+
     <div class="controls" id="controls">
       <button id="mic">Mic</button>
       <button id="camera">Cam</button>
-      <button class="leave" id="leave">Leave</button>
-      <input id="chat" placeholder="Send a message" />
+      <button id="present" aria-label="Share screen">Share</button>
+      <button class="leave" id="leave" aria-label="Leave call"><i>call_end</i></button>
+      <button id="chat-button" aria-label="Chat with everyone">Chat</button>
     </div>
 
     <script nonce="fake">
-      // Every key the page itself receives, so tests can see what leaks through.
-      window.keys = [];
-      document.addEventListener("keydown", (e) => window.keys.push((e.ctrlKey ? "ctrl+" : "") + e.key.toLowerCase()));
-
       const $ = (id) => document.getElementById(id);
+      const want = new URLSearchParams(location.search);
 
+      // Every key and click the page itself receives, so tests can see what gets through.
+      window.keys = [];
+      window.micClicks = 0;
+      document.addEventListener("keydown", (e) => {
+        window.keys.push((e.ctrlKey ? "ctrl+" : "") + (e.altKey ? "alt+" : "") + e.key.toLowerCase());
+        if (e.ctrlKey && e.altKey && e.key.toLowerCase() === "c") toggleChat(); // Meet's own chat shortcut
+      });
+      $("mic").addEventListener("click", () => window.micClicks++);
+
+      // ---- chat panel ----
+      function toggleChat(open) {
+        document.body.classList.toggle("chat-open", open);
+      }
+      $("chat-button").addEventListener("click", () => toggleChat());
+      $("chat").addEventListener("keydown", (e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        const line = document.createElement("p");
+        line.textContent = $("chat").value;
+        $("messages").append(line);
+        $("chat").value = "";
+      });
+
+      // ---- video feeds ----
       function feed(kind, width = 1280, height = 720) {
         const canvas = document.createElement("canvas");
         canvas.width = width;
@@ -93,10 +142,7 @@
         draw();
         const timer = setInterval(draw, 100);
         const stream = canvas.captureStream(10);
-        stream.stopFeed = () => {
-          clearInterval(timer);
-          stream.getTracks().forEach((t) => t.stop());
-        };
+        stream.stopFeed = () => clearInterval(timer);
         return stream;
       }
 
@@ -108,9 +154,29 @@
 
       function stop(id) {
         const video = $(id);
-        if (video.srcObject) video.srcObject.stopFeed();
+        if (video.srcObject) {
+          if (video.srcObject.stopFeed) video.srcObject.stopFeed();
+          video.srcObject.getTracks().forEach((t) => t.stop());
+        }
         video.srcObject = null;
       }
+
+      // ---- presenting, the way Meet does it: ask Chrome for a screen ----
+      window.presented = null;
+      async function present() {
+        window.presented = "asking";
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+          stop("share");
+          $("share").srcObject = stream;
+          const track = stream.getVideoTracks()[0];
+          window.presented = { id: stream.id, audioTracks: stream.getAudioTracks().length, settings: track.getSettings() };
+        } catch (err) {
+          window.presented = "error: " + err.name;
+        }
+      }
+      if (want.has("oddpresent")) $("present").setAttribute("aria-label", "Teilen"); // a label clean view can't recognise
+      $("present").addEventListener("click", present);
 
       window.fake = {
         startShare: (kind = "share") => start("share", kind),
@@ -119,12 +185,15 @@
         stopCam: () => stop("cam"),
         startGhost: () => start("ghost", "ghost", 640, 360),
         id: (name) => ($(name).srcObject ? $(name).srcObject.id : null),
+        openChat: () => toggleChat(true),
+        closeChat: () => toggleChat(false),
+        present,
       };
 
-      const want = new URLSearchParams(location.search);
       if (want.has("share")) window.fake.startShare(want.get("share") || "share");
       if (want.has("cam")) window.fake.startCam();
       if (want.has("ghost")) window.fake.startGhost();
+      if (want.has("chat")) toggleChat(true);
     </script>
   </body>
 </html>

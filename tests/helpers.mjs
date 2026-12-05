@@ -15,19 +15,45 @@ export const OTHER_URL = "https://example.com/";
 const MEET_CSP =
   "script-src 'nonce-fake'; style-src 'nonce-fake'; font-src 'none'; require-trusted-types-for 'script'";
 
-export async function launch({ viewport = { width: 1280, height: 720 } } = {}) {
-  const fakeMeet = await readFile(path.join(here, "fake-meet.html"), "utf8");
+const MOVIE_PAGE = `<!DOCTYPE html><title>Movie night</title>
+<body style="margin:0;height:100vh;display:grid;place-items:center;background:#7a2e1d;color:#ffe9c7;font:700 72px sans-serif">
+Movie night</body>`;
 
+let extensionIdCache = null;
+
+async function start({ viewport, extraArgs = [], infoBars = false }) {
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium", // the full browser in new headless mode, which runs extensions
     headless: !process.env.HEADED,
     viewport,
+    // The test tool normally switches Chrome's info bars off. Turn them back on
+    // for tests that are about the "Sharing this tab" bar.
+    ignoreDefaultArgs: infoBars ? ["--disable-infobars"] : [],
     args: [
       `--disable-extensions-except=${EXTENSION_DIR}`,
       `--load-extension=${EXTENSION_DIR}`,
       "--autoplay-policy=no-user-gesture-required",
+      ...extraArgs,
     ],
   });
+  let [worker] = context.serviceWorkers();
+  if (!worker) worker = await context.waitForEvent("serviceworker");
+  return { context, worker, extensionId: new URL(worker.url()).host };
+}
+
+// allowCapture: let the extension capture a tab without a real click on its
+// toolbar icon, which a test cannot perform. Chrome needs the extension's id
+// on the command line for that, so the browser is started once to learn it.
+export async function launch({ viewport = { width: 1280, height: 720 }, allowCapture = false, infoBars = false, extraArgs = [] } = {}) {
+  const fakeMeet = await readFile(path.join(here, "fake-meet.html"), "utf8");
+
+  if (allowCapture && !extensionIdCache) {
+    const probe = await start({ viewport });
+    extensionIdCache = probe.extensionId;
+    await probe.context.close();
+  }
+  const args = allowCapture ? [`--allowlisted-extension-id=${extensionIdCache}`, ...extraArgs] : extraArgs;
+  const { context, worker, extensionId } = await start({ viewport, extraArgs: args, infoBars });
 
   await context.route("https://meet.google.com/**", (route) =>
     route.fulfill({
@@ -38,12 +64,8 @@ export async function launch({ viewport = { width: 1280, height: 720 } } = {}) {
     })
   );
   await context.route("https://example.com/**", (route) =>
-    route.fulfill({ status: 200, contentType: "text/html", body: "<title>Other</title><h1>Not Meet</h1>" })
+    route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: MOVIE_PAGE })
   );
-
-  let [worker] = context.serviceWorkers();
-  if (!worker) worker = await context.waitForEvent("serviceworker");
-  const extensionId = new URL(worker.url()).host;
 
   // Work in a fresh tab: the tab a persistent browser starts with can never go
   // full screen, which is a quirk of the test tool rather than of the extension.
@@ -54,13 +76,25 @@ export async function launch({ viewport = { width: 1280, height: 720 } } = {}) {
   return { context, worker, extensionId, page };
 }
 
-// Same as clicking the toolbar button (or pressing Alt+Shift+H): on the Meet tab
-// by default, or on whichever tab is in front with { active: true }.
-export function clickToolbarButton(worker, { active = false } = {}) {
+// Same as pressing Alt+Shift+H: on the Meet tab by default, or on whichever
+// tab is in front with { active: true }.
+export function pressShortcut(worker, { active = false } = {}) {
   return worker.evaluate(async (useActive) => {
     const [tab] = await chrome.tabs.query(useActive ? { active: true } : { url: "https://meet.google.com/*" });
     return toggle(tab);
   }, active);
+}
+
+export function meetTabId(worker) {
+  return worker.evaluate(async () => (await chrome.tabs.query({ url: "https://meet.google.com/*" }))[0].id);
+}
+
+// The id of the newest tab that is not Meet (the extension cannot see its address).
+export function otherTabId(worker) {
+  return worker.evaluate(async () => {
+    const tabs = await chrome.tabs.query({});
+    return tabs.filter((t) => !t.url).sort((a, b) => b.id - a.id)[0].id;
+  });
 }
 
 export function toolbarTitle(worker) {
@@ -68,6 +102,19 @@ export function toolbarTitle(worker) {
     const [tab] = await chrome.tabs.query({ url: "https://meet.google.com/*" });
     return chrome.action.getTitle({ tabId: tab.id });
   });
+}
+
+export function windowState(worker) {
+  return worker.evaluate(async () => (await chrome.windows.getLastFocused()).state);
+}
+
+// Open the popup as a normal tab, acting on the tab with the given id.
+export async function openPopup(context, extensionId, tabId) {
+  const popup = await context.newPage();
+  await popup.setViewportSize({ width: 340, height: 700 });
+  await popup.goto(`chrome-extension://${extensionId}/popup/popup.html?tab=${tabId}`);
+  await popup.locator("body.ready").waitFor();
+  return popup;
 }
 
 // What clean view looks like right now, read from the page.
@@ -80,7 +127,10 @@ export function view(page) {
     const stage = root.querySelector(".stage");
     const video = root.querySelector("video");
     const box = host.getBoundingClientRect();
-    const label = (action) => root.querySelector(`[data-action="${action}"]`).getAttribute("aria-label");
+    const stageBox = stage.getBoundingClientRect();
+    const button = (action) => root.querySelector(`[data-action="${action}"]`);
+    const label = (action) => button(action).getAttribute("aria-label");
+    const pressed = (action) => button(action).getAttribute("aria-pressed") === "true";
     return {
       on: !stage.classList.contains("leaving"),
       hosts: hosts.length,
@@ -91,17 +141,44 @@ export function view(page) {
       objectFit: getComputedStyle(video).objectFit,
       width: box.width,
       height: box.height,
+      stage: { left: stageBox.left, top: stageBox.top, right: stageBox.right, bottom: stageBox.bottom },
+      holes: host.style.getPropertyValue("clip-path") !== "none",
       display: getComputedStyle(host).display,
       opacity: getComputedStyle(host).opacity,
-      nextHidden: root.querySelector('[data-action="next"]').hidden,
+      nextHidden: button("next").hidden,
       toast: root.querySelector(".toast").textContent,
-      fullscreen: document.fullscreenElement === host,
+      fullscreen: matchMedia("(display-mode: fullscreen)").matches,
       fullscreenLabel: label("fullscreen"),
       fitLabel: label("fit"),
+      chatOn: pressed("chat"),
+      controlsOn: pressed("controls"),
       poppedOut: !!root.pictureInPictureElement,
       fontFamily: getComputedStyle(stage).fontFamily,
       titleColor: getComputedStyle(root.querySelector(".empty-title")).color,
       toastColor: getComputedStyle(root.querySelector(".toast")).color,
     };
+  });
+}
+
+// Which part of the page is on top at a point: "clean" (the black layer) or the
+// id of the Meet element showing through.
+export function topAt(page, x, y) {
+  return page.evaluate(
+    ([px, py]) => {
+      const hit = document.elementFromPoint(px, py);
+      if (!hit) return null;
+      if (hit.id === "meet-clean-view") return "clean";
+      const owner = hit.closest("[id]");
+      return owner ? owner.id : hit.tagName.toLowerCase();
+    },
+    [x, y]
+  );
+}
+
+// The text of the note clean view shows at the top of the Meet page, if any.
+export function noteText(page) {
+  return page.evaluate(() => {
+    const host = document.getElementById("meet-clean-view-note");
+    return host ? host.shadowRoot.querySelector(".note-text").textContent : null;
   });
 }

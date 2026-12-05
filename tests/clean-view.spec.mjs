@@ -1,13 +1,31 @@
 // End-to-end tests: the real extension, loaded in Chromium, against a fake Meet page.
 import { test as base, expect } from "@playwright/test";
-import { launch, clickToolbarButton, toolbarTitle, view, MEET_URL, OTHER_URL } from "./helpers.mjs";
+import {
+  launch,
+  pressShortcut,
+  toolbarTitle,
+  windowState,
+  meetTabId,
+  otherTabId,
+  openPopup,
+  view,
+  topAt,
+  noteText,
+  MEET_URL,
+  OTHER_URL,
+} from "./helpers.mjs";
 
-const TITLE_ON = "Clean View is on. Click to bring Meet back.";
-const TITLE_OFF = "Clean View: show only the shared screen (Alt+Shift+H)";
+const TITLE_ON = "Clean View is on";
+const TITLE_OFF = "Clean View";
+
+// The fake Meet page at 1280 x 720: chat panel on the right, button row along the bottom.
+const PANEL = { left: 904, top: 16, right: 1264, bottom: 624, centerX: 1084, centerY: 300 };
+const BAR_TOP = 640;
 
 const test = base.extend({
-  browserKit: async ({}, use) => {
-    const kit = await launch();
+  options: [{}, { option: true }],
+  browserKit: async ({ options }, use) => {
+    const kit = await launch(options);
     await use(kit);
     await kit.context.close();
   },
@@ -24,10 +42,14 @@ const test = base.extend({
 const fake = (page, method, ...args) => page.evaluate(([m, a]) => window.fake[m](...a), [method, args]);
 const streamId = (page) => view(page).then((v) => v.streamId);
 const isOn = (page) => view(page).then((v) => v.on);
+const turnOn = async (page, worker) => {
+  await pressShortcut(worker);
+  await expect.poll(() => isOn(page)).toBe(true);
+};
 
 test.describe("turning clean view on and off", () => {
-  test("the toolbar button covers Meet with the shared screen", async ({ meet, worker }) => {
-    const result = await clickToolbarButton(worker);
+  test("Alt+Shift+H covers Meet with the shared screen", async ({ meet, worker }) => {
+    const result = await pressShortcut(worker);
     expect(result).toEqual({ meet: true, on: true });
 
     const shareId = await fake(meet, "id", "share");
@@ -41,50 +63,41 @@ test.describe("turning clean view on and off", () => {
     expect(v.opacity).toBe("1");
     expect(v.width).toBe(1280);
     expect(v.height).toBe(720);
+    expect(v.stage).toEqual({ left: 0, top: 0, right: 1280, bottom: 720 });
     expect(v.objectFit).toBe("contain");
-    expect(await toolbarTitle(worker)).toBe(TITLE_ON);
+    await expect.poll(() => toolbarTitle(worker)).toBe(TITLE_ON);
   });
 
   test("Meet itself is left untouched underneath", async ({ meet, worker }) => {
-    const before = await meet.evaluate(() => ({
-      share: window.fake.id("share"),
-      cam: window.fake.id("cam"),
-      html: document.body.innerHTML.length,
-    }));
-    await clickToolbarButton(worker);
+    const snapshot = () =>
+      meet.evaluate(() => ({ share: window.fake.id("share"), cam: window.fake.id("cam"), html: document.body.innerHTML.length }));
+    const before = await snapshot();
+    await pressShortcut(worker);
     await expect.poll(() => streamId(meet)).toBe(before.share);
-    const after = await meet.evaluate(() => ({
-      share: window.fake.id("share"),
-      cam: window.fake.id("cam"),
-      html: document.body.innerHTML.length,
-    }));
-    expect(after).toEqual(before);
+    expect(await snapshot()).toEqual(before);
     await expect(meet.locator("#top")).toBeAttached();
     await expect(meet.locator("#leave")).toBeAttached();
   });
 
-  test("pressing the button again brings Meet back", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
-    const result = await clickToolbarButton(worker);
+  test("pressing the shortcut again brings Meet back", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    const result = await pressShortcut(worker);
     expect(result).toEqual({ meet: true, on: false });
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
-    expect(await toolbarTitle(worker)).toBe(TITLE_OFF);
-    // The Meet controls are clickable again.
-    await meet.locator("#mic").click();
+    await expect.poll(() => toolbarTitle(worker)).toBe(TITLE_OFF);
+    await meet.locator("#mic").click(); // the Meet controls are clickable again
+    expect(await meet.evaluate(() => window.micClicks)).toBe(1);
   });
 
-  test("Esc leaves clean view and resets the toolbar button", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
+  test("Esc leaves clean view and resets the toolbar icon", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
     await meet.keyboard.press("Escape");
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
     await expect.poll(() => toolbarTitle(worker)).toBe(TITLE_OFF);
   });
 
   test("the Back to Meet button leaves clean view", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
+    await turnOn(meet, worker);
     await meet.mouse.move(300, 300);
     await meet.getByRole("button", { name: "Leave clean view" }).click();
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
@@ -93,21 +106,20 @@ test.describe("turning clean view on and off", () => {
 
   test("it can be turned on, off and on again many times", async ({ meet, worker }) => {
     for (let i = 0; i < 4; i++) {
-      expect((await clickToolbarButton(worker)).on).toBe(true);
-      expect((await clickToolbarButton(worker)).on).toBe(false);
+      expect((await pressShortcut(worker)).on).toBe(true);
+      expect((await pressShortcut(worker)).on).toBe(false);
     }
-    expect((await clickToolbarButton(worker)).on).toBe(true);
+    expect((await pressShortcut(worker)).on).toBe(true);
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(1);
     await expect.poll(() => streamId(meet)).toBe(await fake(meet, "id", "share"));
   });
 
   test("reloading the page starts fresh", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
+    await turnOn(meet, worker);
     await meet.reload();
     expect((await view(meet)).hosts).toBe(0);
     await expect.poll(() => toolbarTitle(worker)).toBe(TITLE_OFF);
-    expect((await clickToolbarButton(worker)).on).toBe(true);
+    expect((await pressShortcut(worker)).on).toBe(true);
     await expect.poll(() => streamId(meet)).toBe(await fake(meet, "id", "share"));
   });
 
@@ -117,11 +129,18 @@ test.describe("turning clean view on and off", () => {
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
     });
-    expect((await clickToolbarButton(worker)).on).toBe(true);
+    expect((await pressShortcut(worker)).on).toBe(true);
     await meet.waitForTimeout(400);
     expect((await view(meet)).hosts).toBe(1);
-    expect((await clickToolbarButton(worker)).on).toBe(false);
+    expect((await pressShortcut(worker)).on).toBe(false);
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
+  });
+
+  test("on a tab that is not Meet the shortcut changes nothing", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(OTHER_URL);
+    expect(await pressShortcut(worker, { active: true })).toEqual({ meet: false, on: false });
+    expect(await page.locator("#meet-clean-view").count()).toBe(0);
   });
 });
 
@@ -129,7 +148,7 @@ test.describe("finding and following the shared screen", () => {
   test("it waits when nothing is shared, then lights up when sharing starts", async ({ browserKit, worker }) => {
     const page = browserKit.page;
     await page.goto(MEET_URL);
-    await clickToolbarButton(worker);
+    await pressShortcut(worker);
     await expect.poll(() => view(page).then((v) => v.waiting)).toBe(true);
     await expect(page.getByText("Waiting for a screen share")).toBeVisible();
 
@@ -142,21 +161,21 @@ test.describe("finding and following the shared screen", () => {
   test("it picks the big shared screen, not the camera or a hidden video", async ({ browserKit, worker }) => {
     const page = browserKit.page;
     await page.goto(MEET_URL + "?cam&ghost&share");
-    await clickToolbarButton(worker);
+    await pressShortcut(worker);
     await expect.poll(() => streamId(page)).toBe(await fake(page, "id", "share"));
   });
 
   test("it moves to the shared screen when sharing starts after the camera", async ({ browserKit, worker }) => {
     const page = browserKit.page;
     await page.goto(MEET_URL + "?cam");
-    await clickToolbarButton(worker);
+    await pressShortcut(worker);
     await expect.poll(() => streamId(page)).toBe(await fake(page, "id", "cam"));
     const shareId = await fake(page, "startShare");
     await expect.poll(() => streamId(page)).toBe(shareId);
   });
 
   test("it follows a restarted share and falls back when sharing ends", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
+    await pressShortcut(worker);
     const first = await fake(meet, "id", "share");
     await expect.poll(() => streamId(meet)).toBe(first);
 
@@ -173,7 +192,7 @@ test.describe("finding and following the shared screen", () => {
   });
 
   test("N switches video and the choice sticks", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
+    await pressShortcut(worker);
     const shareId = await fake(meet, "id", "share");
     const camId = await fake(meet, "id", "cam");
     await expect.poll(() => streamId(meet)).toBe(shareId);
@@ -194,7 +213,7 @@ test.describe("finding and following the shared screen", () => {
   test("with one video the Next button is hidden and N explains why", async ({ browserKit, worker }) => {
     const page = browserKit.page;
     await page.goto(MEET_URL + "?share");
-    await clickToolbarButton(worker);
+    await pressShortcut(worker);
     await expect.poll(() => streamId(page)).not.toBe(null);
     expect((await view(page)).nextHidden).toBe(true);
     await page.keyboard.press("n");
@@ -202,19 +221,142 @@ test.describe("finding and following the shared screen", () => {
   });
 });
 
-test.describe("controls", () => {
+test.describe("keeping chat on screen", () => {
+  test("an open chat panel shows through, beside the shared screen", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&chat");
+    await turnOn(page, worker);
+
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+    const v = await view(page);
+    expect(v.chatOn).toBe(true);
+    expect(v.holes).toBe(true);
+    expect(v.stage).toEqual({ left: 0, top: 0, right: PANEL.left, bottom: 720 });
+
+    // Inside the panel it is Meet; everywhere else it is the black layer.
+    expect(await topAt(page, PANEL.centerX, PANEL.centerY)).toBe("messages");
+    expect(await topAt(page, 400, 300)).toBe("clean");
+    expect(await topAt(page, PANEL.centerX, 4)).toBe("clean"); // above the panel
+    expect(await topAt(page, PANEL.centerX, 700)).toBe("clean"); // Meet's buttons, below it
+    expect(await topAt(page, 1274, 300)).toBe("clean"); // the sliver right of it
+  });
+
+  test("you can type in the chat, and letters are not taken as clean view keys", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&chat");
+    await turnOn(page, worker);
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+
+    await page.locator("#chat").click();
+    await page.keyboard.type("fzn pcb back in 5");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#messages p")).toHaveText("fzn pcb back in 5");
+
+    const v = await view(page);
+    expect(v.on).toBe(true);
+    expect(v.objectFit).toBe("contain"); // Z did not fire
+    expect(v.fullscreen).toBe(false); // F did not fire
+    expect(v.chatOn).toBe(true); // C did not fire
+    expect(v.controlsOn).toBe(false); // B did not fire
+    expect(v.streamId).toBe(await fake(page, "id", "share")); // N did not fire
+  });
+
+  test("C hides the chat and brings it back", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&chat");
+    await turnOn(page, worker);
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+
+    await page.keyboard.press("c");
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(1280);
+    expect((await view(page)).toast).toBe("Chat hidden");
+    expect((await view(page)).holes).toBe(false);
+    expect(await topAt(page, PANEL.centerX, PANEL.centerY)).toBe("clean");
+
+    await page.keyboard.press("c");
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+    expect((await view(page)).toast).toBe("Chat stays on screen");
+  });
+
+  test("chat opened later with Meet's own shortcut appears by itself", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    expect((await view(meet)).stage.right).toBe(1280);
+    await meet.keyboard.press("Control+Alt+c");
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(PANEL.left);
+    await meet.keyboard.press("Control+Alt+c");
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(1280);
+  });
+
+  test("turning chat on opens Meet's chat when it is closed", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    await meet.keyboard.press("c"); // off
+    await meet.keyboard.press("c"); // on: the panel is closed, so clean view opens it
+    expect((await view(meet)).toast).toBe("Opening chat");
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(PANEL.left);
+  });
+
+  test("the chat choice is remembered", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&chat");
+    await turnOn(page, worker);
+    await page.keyboard.press("c");
+    await expect.poll(() => view(page).then((v) => v.chatOn)).toBe(false);
+    await page.reload();
+    await turnOn(page, worker);
+    await page.waitForTimeout(600);
+    const v = await view(page);
+    expect(v.chatOn).toBe(false);
+    expect(v.stage.right).toBe(1280);
+  });
+});
+
+test.describe("keeping the call buttons on screen", () => {
+  test("B shows Meet's button row, and the buttons work", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    expect(await topAt(meet, 640, 680)).toBe("clean");
+
+    await meet.keyboard.press("b");
+    await expect.poll(() => view(meet).then((v) => v.stage.bottom)).toBe(BAR_TOP);
+    expect((await view(meet)).toast).toBe("Call buttons stay on screen");
+    expect((await view(meet)).controlsOn).toBe(true);
+    expect(await topAt(meet, 300, 680)).toBe("controls");
+    expect(await topAt(meet, 300, 600)).toBe("clean");
+
+    await meet.locator("#mic").click();
+    expect(await meet.evaluate(() => window.micClicks)).toBe(1);
+
+    await meet.keyboard.press("b");
+    await expect.poll(() => view(meet).then((v) => v.stage.bottom)).toBe(720);
+    expect(await topAt(meet, 300, 680)).toBe("clean");
+  });
+
+  test("chat and call buttons together", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&chat");
+    await turnOn(page, worker);
+    await page.keyboard.press("b");
+    await expect.poll(() => view(page).then((v) => v.stage)).toEqual({ left: 0, top: 0, right: PANEL.left, bottom: BAR_TOP });
+    expect(await topAt(page, PANEL.centerX, PANEL.centerY)).toBe("messages");
+    expect(await topAt(page, 300, 680)).toBe("controls");
+    expect(await topAt(page, PANEL.centerX, 632)).toBe("clean"); // the gap between them
+    expect(await topAt(page, 400, 300)).toBe("clean");
+    // Meet's own chat button is reachable, and closing chat gives the space back.
+    await page.locator("#chat-button").click();
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(1280);
+  });
+});
+
+test.describe("picture controls", () => {
   test("Z switches between fit and fill, and the choice is remembered", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
+    await turnOn(meet, worker);
     await meet.keyboard.press("z");
     let v = await view(meet);
     expect(v.objectFit).toBe("cover");
     expect(v.toast).toBe("Filling the screen");
     expect(v.fitLabel).toBe("Fit the whole picture");
 
-    // Still "fill" after a page reload.
     await meet.reload();
-    await clickToolbarButton(worker);
+    await pressShortcut(worker);
     await expect.poll(() => view(meet).then((x) => x.objectFit)).toBe("cover");
 
     await meet.keyboard.press("z");
@@ -224,39 +366,53 @@ test.describe("controls", () => {
     expect(v.fitLabel).toBe("Fill the screen");
   });
 
-  test("F goes full screen and back", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
+  test("F puts the whole browser window in full screen, and back", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    const before = await windowState(worker);
     await meet.keyboard.press("f");
+    await expect.poll(() => windowState(worker)).toBe("fullscreen");
     await expect.poll(() => view(meet).then((v) => v.fullscreen)).toBe(true);
     await expect.poll(() => view(meet).then((v) => v.fullscreenLabel)).toBe("Leave full screen");
     await meet.keyboard.press("f");
-    await expect.poll(() => view(meet).then((v) => v.fullscreen)).toBe(false);
+    await expect.poll(() => windowState(worker)).toBe(before);
     await expect.poll(() => view(meet).then((v) => v.fullscreenLabel)).toBe("Full screen");
   });
 
   test("double-click and the Full screen button also work", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
+    await turnOn(meet, worker);
     await meet.mouse.dblclick(640, 300);
-    await expect.poll(() => view(meet).then((v) => v.fullscreen)).toBe(true);
+    await expect.poll(() => windowState(worker)).toBe("fullscreen");
     await meet.mouse.move(600, 320);
     await meet.getByRole("button", { name: "Leave full screen" }).click();
-    await expect.poll(() => view(meet).then((v) => v.fullscreen)).toBe(false);
+    await expect.poll(() => windowState(worker)).not.toBe("fullscreen");
   });
 
-  test("turning clean view off also leaves full screen", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
+  test("leaving clean view leaves full screen; coming back returns to it", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    const before = await windowState(worker);
     await meet.keyboard.press("f");
-    await expect.poll(() => view(meet).then((v) => v.fullscreen)).toBe(true);
-    await clickToolbarButton(worker);
-    await expect.poll(() => meet.evaluate(() => document.fullscreenElement === null)).toBe(true);
+    await expect.poll(() => windowState(worker)).toBe("fullscreen");
+
+    await meet.keyboard.press("Escape");
+    await expect.poll(() => windowState(worker)).toBe(before);
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
+
+    await pressShortcut(worker); // full screen is remembered as part of clean view
+    await expect.poll(() => windowState(worker)).toBe("fullscreen");
+    await pressShortcut(worker);
+    await expect.poll(() => windowState(worker)).toBe(before);
+  });
+
+  test("reloading Meet while in full screen gives the window back", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    await meet.keyboard.press("f");
+    await expect.poll(() => windowState(worker)).toBe("fullscreen");
+    await meet.reload();
+    await expect.poll(() => windowState(worker)).not.toBe("fullscreen");
   });
 
   test("the controls fade when the mouse rests and return when it moves", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
+    await pressShortcut(worker);
     await expect.poll(() => view(meet).then((v) => v.awake)).toBe(true); // shown as an intro
     await expect.poll(() => view(meet).then((v) => v.awake), { timeout: 8000 }).toBe(false);
     await meet.mouse.move(500, 200);
@@ -266,8 +422,7 @@ test.describe("controls", () => {
   });
 
   test("the controls stay up while the mouse is on them", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
+    await turnOn(meet, worker);
     await meet.mouse.move(600, 300);
     await meet.getByRole("button", { name: "Fill the screen" }).hover();
     await meet.waitForTimeout(4000);
@@ -275,18 +430,23 @@ test.describe("controls", () => {
     await expect(meet.getByText("Fill the screen")).toBeVisible(); // its tooltip
   });
 
-  test("the fill button does the same as Z", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
+  test("the dock buttons do the same as the keys", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
     await meet.mouse.move(600, 300);
     await meet.getByRole("button", { name: "Fill the screen" }).click();
     expect((await view(meet)).objectFit).toBe("cover");
     await meet.getByRole("button", { name: "Fit the whole picture" }).click();
     expect((await view(meet)).objectFit).toBe("contain");
+    await meet.getByRole("button", { name: "Show call buttons" }).click();
+    await expect.poll(() => view(meet).then((v) => v.stage.bottom)).toBe(BAR_TOP);
+    await meet.getByRole("button", { name: "Hide call buttons" }).click();
+    await expect.poll(() => view(meet).then((v) => v.stage.bottom)).toBe(720);
+    await meet.getByRole("button", { name: "Hide chat" }).click();
+    expect((await view(meet)).chatOn).toBe(false);
   });
 
   test("P pops the screen out, or says clearly that it cannot", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
+    await pressShortcut(worker);
     await expect.poll(() => view(meet).then((v) => v.playing)).toBe(true);
     await meet.keyboard.press("p");
     await expect
@@ -295,8 +455,7 @@ test.describe("controls", () => {
   });
 
   test("Meet's own shortcuts still reach Meet; clean view keys do not", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
+    await turnOn(meet, worker);
     await meet.evaluate(() => (window.keys.length = 0));
     await meet.keyboard.press("Control+d"); // Meet: mute microphone
     await meet.keyboard.press("Control+e"); // Meet: camera
@@ -310,18 +469,17 @@ test.describe("controls", () => {
   });
 
   test("keys go back to Meet once clean view is off", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await clickToolbarButton(worker);
+    await pressShortcut(worker);
+    await pressShortcut(worker);
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
     await meet.evaluate(() => (window.keys.length = 0));
     await meet.keyboard.press("f");
     expect(await meet.evaluate(() => window.keys)).toContain("f");
-    expect(await meet.evaluate(() => document.fullscreenElement)).toBe(null);
+    expect(await windowState(worker)).not.toBe("fullscreen");
   });
 
   test("clean view text uses its own font and colours, not the page's", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
-    await expect.poll(() => isOn(meet)).toBe(true);
+    await turnOn(meet, worker);
     const v = await view(meet);
     expect(v.fontFamily).toMatch(/^"?Clean View Bricolage/);
     expect(v.titleColor).toBe("rgb(255, 241, 214)");
@@ -329,45 +487,95 @@ test.describe("controls", () => {
   });
 
   test("the bundled font loads even under a strict page policy", async ({ meet, worker }) => {
-    await clickToolbarButton(worker);
+    await pressShortcut(worker);
     await expect
       .poll(() => meet.evaluate(() => [...document.fonts].some((f) => f.family.includes("Clean View Bricolage") && f.status === "loaded")))
       .toBe(true);
   });
 });
 
-test.describe("toolbar button and popup", () => {
-  test("Meet tabs toggle directly; other tabs get the help popup", async ({ browserKit, worker, meet }) => {
-    const other = await browserKit.context.newPage();
-    await other.goto(OTHER_URL);
-    await meet.waitForTimeout(300);
+test.describe("the menu on the toolbar icon", () => {
+  const sw = (popup, name) => popup.getByRole("switch", { name, exact: true });
 
-    const popups = await worker.evaluate(async () => {
-      const tabs = await chrome.tabs.query({});
-      const out = {};
-      for (const tab of tabs) out[tab.url ? "meet" : "other"] = await chrome.action.getPopup({ tabId: tab.id });
-      return out;
-    });
-    expect(popups.meet).toBe("");
-    expect(popups.other).toMatch(/popup\/popup\.html$/);
+  test("on a Meet tab it shows switches, and the main one turns clean view on and off", async ({ browserKit, extensionId, meet, worker }) => {
+    const popup = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
+    await expect(popup.getByRole("heading", { name: "Clean view" })).toBeVisible();
+    await expect(sw(popup, "Clean view")).toHaveAttribute("aria-checked", "false");
+    await expect(sw(popup, "Chat")).toHaveAttribute("aria-checked", "true"); // on by default
+    await expect(sw(popup, "Call buttons")).toHaveAttribute("aria-checked", "false");
+    await expect(sw(popup, "Full screen")).toHaveAttribute("aria-checked", "false");
+    await expect(sw(popup, "Fill the screen")).toHaveAttribute("aria-checked", "false");
+    expect(await popup.evaluate(() => document.fonts.check('16px "Clean View Bricolage"'))).toBe(true);
+
+    await sw(popup, "Clean view").click();
+    await expect(sw(popup, "Clean view")).toHaveAttribute("aria-checked", "true");
+    await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(1);
+    await expect(popup.getByText("On. Meet is still running underneath.")).toBeVisible();
+    await expect.poll(() => toolbarTitle(worker)).toBe(TITLE_ON);
+
+    await sw(popup, "Clean view").click();
+    await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
+    await expect(popup.getByText("Only the shared screen", { exact: true })).toBeVisible();
   });
 
-  test("on a tab that is not Meet the button changes nothing", async ({ browserKit, worker }) => {
-    const page = browserKit.page;
-    await page.goto(OTHER_URL);
-    const result = await clickToolbarButton(worker, { active: true });
-    expect(result).toEqual({ meet: false, on: false });
-    expect(await page.locator("#meet-clean-view").count()).toBe(0);
+  test("the switches choose what stays on screen", async ({ browserKit, extensionId, worker }) => {
+    const meet = browserKit.page;
+    await meet.goto(MEET_URL + "?share&cam&chat");
+    const popup = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
+    await sw(popup, "Clean view").click();
+    await meet.bringToFront();
+    await expect.poll(() => view(meet).then((v) => v.stage)).toEqual({ left: 0, top: 0, right: PANEL.left, bottom: 720 });
+
+    await sw(popup, "Call buttons").click();
+    await expect.poll(() => view(meet).then((v) => v.stage.bottom)).toBe(BAR_TOP);
+    await sw(popup, "Chat").click();
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(1280);
+    await sw(popup, "Fill the screen").click();
+    await expect.poll(() => view(meet).then((v) => v.objectFit)).toBe("cover");
+
+    await expect(sw(popup, "Call buttons")).toHaveAttribute("aria-checked", "true");
+    await expect(sw(popup, "Chat")).toHaveAttribute("aria-checked", "false");
+    await expect(sw(popup, "Fill the screen")).toHaveAttribute("aria-checked", "true");
   });
 
-  test("the popup explains itself and opens Google Meet", async ({ browserKit, extensionId }) => {
-    const popup = await browserKit.context.newPage();
-    await popup.setViewportSize({ width: 340, height: 600 });
-    await popup.goto(`chrome-extension://${extensionId}/popup/popup.html`);
-    await expect(popup.locator("body")).toHaveClass(/ready/);
+  test("choices made while clean view is off apply when it turns on", async ({ browserKit, extensionId, worker }) => {
+    const meet = browserKit.page;
+    await meet.goto(MEET_URL + "?share&cam&chat");
+    const popup = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
+    await sw(popup, "Call buttons").click();
+    await sw(popup, "Chat").click();
+    await expect(sw(popup, "Chat")).toHaveAttribute("aria-checked", "false");
+    expect((await view(meet)).hosts).toBe(0);
+
+    await meet.bringToFront();
+    await turnOn(meet, worker);
+    await expect.poll(() => view(meet).then((v) => v.stage)).toEqual({ left: 0, top: 0, right: 1280, bottom: BAR_TOP });
+  });
+
+  test("the Full screen switch works from the menu", async ({ browserKit, extensionId, meet, worker }) => {
+    const popup = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
+    const before = await windowState(worker);
+    await sw(popup, "Clean view").click();
+    await sw(popup, "Full screen").click();
+    await expect.poll(() => windowState(worker)).toBe("fullscreen");
+    await expect(sw(popup, "Full screen")).toHaveAttribute("aria-checked", "true");
+    await sw(popup, "Full screen").click();
+    await expect.poll(() => windowState(worker)).toBe(before);
+    await expect(sw(popup, "Full screen")).toHaveAttribute("aria-checked", "false");
+  });
+
+  test("it says when chat is on but closed in Meet", async ({ browserKit, extensionId, meet, worker }) => {
+    const popup = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
+    await expect(popup.getByText("Open the chat in Meet: Ctrl + Alt + C")).toBeVisible();
+    await fake(meet, "openChat");
+    await expect(popup.getByText("Meet's chat, beside the screen")).toBeVisible({ timeout: 4000 });
+  });
+
+  test("with no Meet call open it explains itself and opens Google Meet", async ({ browserKit, extensionId, worker }) => {
+    await browserKit.page.goto(OTHER_URL);
+    const popup = await openPopup(browserKit.context, extensionId, await otherTabId(worker));
     await expect(popup.getByRole("heading", { name: "Lights down, screen up." })).toBeVisible();
     await expect(popup.getByText("Back to Meet")).toBeVisible();
-    expect(await popup.evaluate(() => document.fonts.check('16px "Clean View Bricolage"'))).toBe(true);
 
     // Record what the buttons would open instead of really opening it.
     await popup.evaluate(() => {
@@ -377,19 +585,135 @@ test.describe("toolbar button and popup", () => {
     });
     await popup.getByRole("button", { name: "Open Google Meet" }).click();
     await popup.getByRole("button", { name: "Change shortcut" }).click();
-    expect(await popup.evaluate(() => window.opened)).toEqual([
-      "https://meet.google.com/",
-      "chrome://extensions/shortcuts",
-    ]);
+    expect(await popup.evaluate(() => window.opened)).toEqual(["https://meet.google.com/", "chrome://extensions/shortcuts"]);
   });
 
-  test("a popup that opens on a Meet tab can still turn clean view on", async ({ browserKit, extensionId, meet, worker }) => {
-    const popup = await browserKit.context.newPage();
-    await popup.goto(`chrome-extension://${extensionId}/popup/popup.html`);
-    const tabId = await worker.evaluate(async () => (await chrome.tabs.query({ url: "https://meet.google.com/*" }))[0].id);
-    const result = await popup.evaluate((id) => chrome.runtime.sendMessage({ type: "toggleTab", tabId: id }), tabId);
-    expect(result).toEqual({ meet: true, on: true });
-    await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(1);
-    expect(await toolbarTitle(worker)).toBe(TITLE_ON);
+  test("on another tab during a call it offers to share that tab", async ({ browserKit, extensionId, meet, worker }) => {
+    const movie = await browserKit.context.newPage();
+    await movie.goto(OTHER_URL);
+    const popup = await openPopup(browserKit.context, extensionId, await otherTabId(worker));
+    await expect(popup.getByRole("heading", { name: "Share this tab, no bar." })).toBeVisible();
+    await expect(popup.getByRole("button", { name: "Share this tab to Meet" })).toBeVisible();
+  });
+});
+
+test.describe("sharing a tab without Chrome's bar", () => {
+  test.use({ options: { allowCapture: true } });
+
+  async function shareMovie(browserKit, extensionId, worker) {
+    const movie = await browserKit.context.newPage();
+    await movie.goto(OTHER_URL);
+    const popup = await openPopup(browserKit.context, extensionId, await otherTabId(worker));
+    await popup.getByRole("button", { name: "Share this tab to Meet" }).click();
+    return movie;
+  }
+  const presented = (page) => page.evaluate(() => window.presented);
+
+  test("the tab reaches Meet with picture and sound, and no picker", async ({ browserKit, extensionId, meet, worker }) => {
+    await fake(meet, "stopShare");
+    await shareMovie(browserKit, extensionId, worker);
+
+    // The fake Meet has a "Share screen" button, so sharing starts by itself.
+    await expect.poll(() => presented(meet).then((p) => p && typeof p === "object")).toBe(true);
+    const result = await presented(meet);
+    expect(result.audioTracks).toBe(1);
+    expect(result.settings.displaySurface).toBe("browser");
+    expect(result.settings.width).toBeGreaterThan(0);
+    await expect.poll(() => meet.evaluate(() => document.getElementById("share").videoWidth)).toBeGreaterThan(0);
+    await expect.poll(() => noteText(meet)).toBe("Sharing your tab. Chrome's sharing bar stays away.");
+
+    // The Meet tab was brought to the front.
+    expect(await worker.evaluate(async () => (await chrome.tabs.query({ active: true }))[0].url)).toContain("meet.google.com");
+
+    // Clean view shows the shared tab like any other shared screen.
+    await pressShortcut(worker);
+    await expect.poll(() => streamId(meet)).toBe(result.id);
+    await expect.poll(() => view(meet).then((v) => v.playing)).toBe(true);
+  });
+
+  test("when Meet's button can't be found, it waits for you to click it", async ({ browserKit, extensionId, worker }) => {
+    const meet = browserKit.page;
+    await meet.goto(MEET_URL + "?cam&oddpresent");
+    await shareMovie(browserKit, extensionId, worker);
+    await expect.poll(() => noteText(meet)).toBe("Ready. Click Share screen in Meet: it starts straight away, with no Chrome bar.");
+    expect(await presented(meet)).toBe(null);
+
+    await meet.locator("#present").click();
+    await expect.poll(() => presented(meet).then((p) => p && typeof p === "object")).toBe(true);
+    await expect.poll(() => noteText(meet)).toBe("Sharing your tab. Chrome's sharing bar stays away.");
+  });
+
+  test("stopping the share cleans up", async ({ browserKit, extensionId, meet, worker }) => {
+    await fake(meet, "stopShare");
+    await shareMovie(browserKit, extensionId, worker);
+    await expect.poll(() => presented(meet).then((p) => p && typeof p === "object")).toBe(true);
+    await fake(meet, "stopShare"); // Meet's "Stop presenting"
+    await expect.poll(() => noteText(meet), { timeout: 8000 }).toBe(null);
+    // The next request from Meet goes to Chrome as usual, not to a stale capture.
+    const usesChrome = await meet.evaluate(() => {
+      const asked = navigator.mediaDevices.getDisplayMedia({ video: true });
+      return Promise.race([asked.then(() => "resolved", () => "rejected"), new Promise((r) => setTimeout(() => r("left to Chrome"), 800))]);
+    });
+    expect(usesChrome).not.toBe("resolved");
+  });
+});
+
+test.describe("Chrome's own sharing bar", () => {
+  // These need Chrome's info bars switched on and the real window size.
+  test.use({
+    options: {
+      allowCapture: true,
+      infoBars: true,
+      viewport: null,
+      extraArgs: ["--auto-select-tab-capture-source-by-title=Movie night", "--window-size=1200,800"],
+    },
+  });
+
+  const pageHeight = async (page) => {
+    await page.bringToFront();
+    await page.waitForTimeout(700);
+    return page.evaluate(() => window.innerHeight);
+  };
+
+  test("normal sharing adds a bar that stays in full screen; sharing through the extension adds none", async ({ browserKit, extensionId, worker }) => {
+    const meet = browserKit.page;
+    await meet.goto(MEET_URL + "?cam&oddpresent");
+    const movie = await browserKit.context.newPage();
+    await movie.goto(OTHER_URL);
+    const movieId = await otherTabId(worker);
+    const resting = await pageHeight(meet);
+
+    const fullScreenHeight = async () => {
+      await meet.bringToFront();
+      await worker.evaluate(async () => chrome.windows.update((await chrome.windows.getLastFocused()).id, { state: "fullscreen" }));
+      await meet.waitForTimeout(900);
+      const height = await meet.evaluate(() => window.innerHeight);
+      await worker.evaluate(async () => chrome.windows.update((await chrome.windows.getLastFocused()).id, { state: "normal" }));
+      await meet.waitForTimeout(600);
+      return height;
+    };
+    const plainFullScreen = await fullScreenHeight();
+
+    // 1. The way Meet shares by itself: Chrome's picker (answered automatically here).
+    await meet.bringToFront();
+    await meet.locator("#present").click();
+    await expect.poll(() => meet.evaluate(() => window.presented && typeof window.presented === "object"), { timeout: 10000 }).toBe(true);
+    const withBar = await pageHeight(meet);
+    expect(withBar).toBeLessThan(resting - 20); // the bar took room from the page
+    expect(await fullScreenHeight()).toBeLessThan(plainFullScreen - 20); // ...and full screen does not remove it
+
+    await fake(meet, "stopShare");
+    await expect.poll(() => pageHeight(meet)).toBe(resting);
+
+    // 2. Through the extension.
+    const popup = await openPopup(browserKit.context, extensionId, movieId);
+    await popup.getByRole("button", { name: "Share this tab to Meet" }).click();
+    await expect.poll(() => noteText(meet)).toContain("Ready.");
+    await meet.evaluate(() => (window.presented = null));
+    await meet.locator("#present").click();
+    await expect.poll(() => meet.evaluate(() => window.presented && typeof window.presented === "object")).toBe(true);
+    expect(await pageHeight(meet)).toBe(resting); // no bar on the Meet tab
+    expect(await pageHeight(movie)).toBe(resting); // none on the shared tab either
+    expect(await fullScreenHeight()).toBe(plainFullScreen); // and none in full screen
   });
 });
