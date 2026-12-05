@@ -65,14 +65,15 @@ const fit = async (popup) =>
   popup.setViewportSize({ width: 328, height: await popup.evaluate(() => Math.ceil(document.querySelector("main:not([hidden])").getBoundingClientRect().height)) });
 
 // 1. Meet as it normally looks, chat open.
-await page.goto(MEET_URL + "?share=slide&cam&chat");
+await page.goto(MEET_URL + "?share=film&cam&chat");
 await page.locator("#chat").click();
-for (const line of ["Can you see my screen?", "Yes, all good", "Day one looks great"]) {
-  await page.keyboard.type(line);
-  await page.keyboard.press("Enter");
-}
+await page.keyboard.type("Can you see my screen?");
+await page.keyboard.press("Enter");
+await page.evaluate(() => window.fake.say("Zoe", "Yes, all good"));
+await page.keyboard.type("Starting it now");
+await page.keyboard.press("Enter");
 await page.locator("#top").click();
-await page.waitForTimeout(500);
+await page.waitForTimeout(800);
 await save(page, "before", 1760);
 
 // 2. The menu on a Meet tab, clean view on.

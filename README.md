@@ -166,4 +166,4 @@ Other scripts: `npm run icons` redraws the toolbar icons, `npm run shots` retake
 
 The extension's text is set in [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) by Mathieu Triay, used under the SIL Open Font License (`extension/fonts/LICENSE.txt`).
 
-The cut-paper illustrations on this page were made with an AI image generator; the screenshots are real.
+The cut-paper illustrations on this page, and the night scene used as the shared screen, were made with an AI image generator. The screenshots themselves are real.

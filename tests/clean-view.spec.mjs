@@ -303,10 +303,8 @@ test.describe("keeping chat on screen", () => {
     await expect.poll(() => view(page).then((v) => v.chatOn)).toBe(false);
     await page.reload();
     await turnOn(page, worker);
-    await page.waitForTimeout(600);
-    const v = await view(page);
-    expect(v.chatOn).toBe(false);
-    expect(v.stage.right).toBe(1280);
+    await expect.poll(() => view(page).then((v) => v.chatOn)).toBe(false);
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(1280);
   });
 });
 

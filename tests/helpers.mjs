@@ -56,14 +56,18 @@ export async function launch({ viewport = { width: 1280, height: 720 }, allowCap
   const args = allowCapture ? [`--allowlisted-extension-id=${extensionIdCache}`, ...extraArgs] : extraArgs;
   const { context, worker, extensionId } = await start({ viewport, extraArgs: args, infoBars, scale });
 
-  await context.route("https://meet.google.com/**", (route) =>
-    route.fulfill({
+  await context.route("https://meet.google.com/**", (route) => {
+    // The one picture the fake page can show as a shared screen (README pictures only).
+    if (new URL(route.request().url()).pathname === "/_fake/scene.webp") {
+      return route.fulfill({ status: 200, contentType: "image/webp", path: path.join(here, "assets", "scene.webp") });
+    }
+    return route.fulfill({
       status: 200,
       contentType: "text/html; charset=utf-8",
       headers: { "content-security-policy": MEET_CSP },
       body: fakeMeet,
-    })
-  );
+    });
+  });
   await context.route("https://example.com/**", (route) =>
     route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: MOVIE_PAGE })
   );
