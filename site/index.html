@@ -6,7 +6,7 @@
     <title>Clean View for Google Meet</title>
     <meta name="description" content="A Chrome extension that clears Google Meet's bars, tiles and buttons off the screen you are sharing, and shares a tab without Chrome's sharing bar." />
     <meta property="og:title" content="Clean View for Google Meet" />
-    <meta property="og:description" content="Your shared screen, buried under Meet. One key clears it." />
+    <meta property="og:description" content="Google Meet covers up the screen you share. One key clears it." />
     <meta property="og:image" content="assets/share.jpg" />
     <meta name="theme-color" content="#0a0a0b" />
     <link rel="icon" type="image/png" href="assets/icon.png" />
@@ -51,18 +51,16 @@
     <main>
       <section class="hero" id="top">
         <div class="hero-copy" id="hero-copy">
-          <h1 class="headline" id="headline">Google Meet buries the screen you share.</h1>
-          <p class="hero-sub" data-intro>Clean View is a Chrome extension that clears it away with one key.</p>
+          <h1 class="headline" id="headline">Google Meet covers up the screen you share.</h1>
+          <p class="hero-sub" data-intro>Clean View hides Meet's bars, faces and buttons with one key, so you see only the screen.</p>
           <p class="hero-actions" data-intro><a class="btn" href="clean-view.zip" download>Download for Chrome</a></p>
         </div>
 
         <div class="captions" id="captions">
-          <p class="cap"><span>You share a tab to watch it together.</span></p>
-          <p class="cap"><span>Chrome lays a bar across the top.</span></p>
-          <p class="cap"><span>Meet adds a label, and everyone's faces.</span></p>
-          <p class="cap"><span>Then a row of buttons.</span></p>
-          <p class="cap cap-still"><span>Your screen is left with <b id="share-left">about half</b> of the window.</span></p>
-          <p class="cap cap-keys"><span><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd></span></p>
+          <p class="cap"><span>You share a video to watch it together.</span></p>
+          <p class="cap"><span>Then bars, faces and buttons pile on top.</span></p>
+          <p class="cap cap-still"><span>Your video is left with <b id="share-left">about half</b> of the window.</span></p>
+          <p class="cap cap-keys"><span>Press <button type="button" id="press" aria-label="Press Alt Shift H to clear the screen"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd></button></span></p>
         </div>
 
         <div class="call-pose" id="call-pose">
@@ -76,6 +74,7 @@
                 <b>Stop sharing</b>
                 <em>Hide</em>
               </div>
+              <span class="tag tag-bar">Chrome's sharing bar</span>
             </div>
 
             <div class="piece" data-piece="chrome">
@@ -89,11 +88,13 @@
                   <span class="url">meet.google.com/coe-yyqq-qgo</span>
                 </div>
               </div>
+              <span class="tag tag-tabs">Browser tabs</span>
             </div>
 
             <div class="call-page">
               <div class="piece chip-row" data-piece="chip">
                 <div class="piece-in"><span class="chip"><svg><use href="#i-present" /></svg>Amina is presenting</span></div>
+                <span class="tag tag-label">A label</span>
               </div>
               <div class="call-grid">
                 <div class="slot" id="slot">
@@ -106,6 +107,7 @@
                     <div class="person"><span class="avatar b">A</span><em>Amina</em></div>
                     <div class="person"><span class="avatar c">Y</span><em>You</em></div>
                   </div>
+                  <span class="tag tag-faces">Everyone's faces</span>
                 </div>
               </div>
               <div class="piece" data-piece="controls">
@@ -125,6 +127,7 @@
                     <svg><use href="#i-info" /></svg><svg><use href="#i-people" /></svg><svg><use href="#i-chat" /></svg>
                   </span>
                 </div>
+                <span class="tag tag-buttons">Call buttons</span>
               </div>
             </div>
           </div>
@@ -132,14 +135,18 @@
 
         <div class="hero-end" id="hero-end">
           <p class="end-title"><span class="mask"><span>Lights down, screen up.</span></span></p>
-          <p class="end-sub">The whole window, with one key.</p>
+          <p class="end-sub">One key hides it all. Press it again and Meet is back.</p>
         </div>
+
+        <p class="cue" id="cue" aria-hidden="true">Scroll to see the problem<i></i></p>
+        <a class="skip-story link" id="skip-story" href="#choose">Skip</a>
+        <i class="progress" id="progress" aria-hidden="true"></i>
       </section>
 
       <section class="choose" id="choose">
         <div class="wrap">
-          <h2 class="title" data-lines>Keep the chat. Or keep nothing.</h2>
-          <p class="lede" data-reveal>You choose what stays beside the screen. Try it: click a tile or press its key.</p>
+          <h2 class="title" data-lines>Your turn. Switch it on.</h2>
+          <p class="lede" data-reveal>This is Meet as usual. Turn Clean View on, then choose what stays.</p>
 
           <div class="demo-wrap" data-reveal>
             <div class="demo" id="demo" role="img" aria-label="A small picture of the Meet window that follows your choices">
@@ -185,41 +192,43 @@
             </div>
           </div>
 
-          <div class="panel" role="group" aria-label="Clean view choices" data-reveal>
-            <button class="tile master" id="d-on" type="button" role="switch" aria-checked="true"><i class="switch" aria-hidden="true"></i><span>Clean view</span></button>
-            <button class="tile" type="button" role="switch" aria-checked="true" data-key="chat"><svg><use href="#i-chat" /></svg><span>Chat</span><kbd>C</kbd></button>
+          <p class="master-row" data-reveal>
+            <button class="master" id="d-on" type="button" role="switch" aria-checked="false" aria-label="Clean View"><i class="switch" aria-hidden="true"></i><span id="d-on-label">Turn on Clean View</span></button>
+          </p>
+          <div class="panel" id="d-panel" role="group" aria-label="What stays on screen" data-reveal>
+            <button class="tile" type="button" role="switch" aria-checked="false" data-key="chat"><svg><use href="#i-chat" /></svg><span>Chat</span><kbd>C</kbd></button>
             <button class="tile" type="button" role="switch" aria-checked="false" data-key="bar"><svg><use href="#i-buttons" /></svg><span>Call buttons</span><kbd>B</kbd></button>
             <button class="tile" type="button" role="switch" aria-checked="false" data-key="full"><svg><use href="#i-full" /></svg><span>Full screen</span><kbd>F</kbd></button>
             <button class="tile" type="button" role="switch" aria-checked="false" data-key="fill"><svg><use href="#i-fill" /></svg><span>Fill the screen</span><kbd>Z</kbd></button>
           </div>
-          <p class="caption" id="d-caption" aria-live="polite">Showing the screen and chat</p>
+          <p class="caption" id="d-caption" aria-live="polite">Meet as usual</p>
         </div>
       </section>
 
       <section class="facts" id="more">
         <img class="facts-bg" src="assets/backdrop.webp" width="1536" height="1024" alt="" loading="lazy" />
         <div class="wrap">
-          <h2 class="title" data-lines>The rest, briefly.</h2>
+          <h2 class="title" data-lines>Good to know.</h2>
           <ul class="facts-list">
             <li class="fact">
               <span class="fact-art"><img src="assets/spot-chat.webp" width="560" height="291" alt="" loading="lazy" /></span>
-              <h3>The real chat, beside the screen</h3>
-              <p>It is Meet's own chat panel, showing through. You read and type as usual.</p>
+              <h3>Keep the chat if you want</h3>
+              <p>Meet's chat stays next to the screen. You read and type as usual.</p>
             </li>
             <li class="fact">
               <span class="fact-art"><img src="assets/spot-share.webp" width="560" height="433" alt="" loading="lazy" /></span>
               <h3>No “Sharing this tab” bar</h3>
-              <p>Chrome keeps that bar on screen, even in full screen. Start the share from Clean View's menu and it never appears.</p>
+              <p>Chrome keeps that bar on top, even in full screen. Share from Clean View and it never shows up.</p>
             </li>
             <li class="fact">
               <span class="fact-art"><img src="assets/spot-keys.webp" width="560" height="402" alt="" loading="lazy" /></span>
-              <h3>A key for everything</h3>
+              <h3>One key for each thing</h3>
               <p><kbd>F</kbd> full screen, <kbd>C</kbd> chat, <kbd>B</kbd> call buttons, <kbd>Z</kbd> fill, <kbd>P</kbd> pop the screen out, <kbd>Esc</kbd> back to Meet.</p>
             </li>
             <li class="fact">
               <span class="fact-art"><img src="assets/spot-private.webp" width="560" height="385" alt="" loading="lazy" /></span>
-              <h3>Meet stays as it is</h3>
-              <p>Clean View is a layer on your own screen. Nobody else in the call sees a difference, and it sends nothing anywhere.</p>
+              <h3>Nothing changes for others</h3>
+              <p>Only your own screen changes. The people in your call see no difference, and nothing is sent anywhere.</p>
             </li>
           </ul>
         </div>

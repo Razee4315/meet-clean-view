@@ -16,7 +16,7 @@
   const master = $("#d-on");
   const tiles = $$(".tile[data-key]");
   const caption = $("#d-caption");
-  const choice = { on: true, chat: true, bar: false, full: false, fill: false };
+  const choice = { on: false, chat: false, bar: false, full: false, fill: false };
 
   // Sizes are in hundredths of the window's width, the same unit the CSS uses.
   const WIDTH = 100;
@@ -53,9 +53,11 @@
     master.setAttribute("aria-checked", String(choice.on));
     for (const tile of tiles) tile.setAttribute("aria-checked", String(choice[tile.dataset.key]));
 
+    $("#d-on-label").textContent = choice.on ? "Clean View is on" : "Turn on Clean View";
+    $("#d-panel").toggleAttribute("data-off", !choice.on);
     const kept = [choice.chat && "chat", choice.bar && "call buttons"].filter(Boolean);
     const list = kept.length === 2 ? "the screen, chat and call buttons" : kept.length ? `the screen and ${kept[0]}` : "only the screen";
-    caption.textContent = `${choice.on ? "Showing" : "Will show"} ${list}`;
+    caption.textContent = choice.on ? `Showing ${list}` : "Meet as usual";
   }
 
   function flip(key) {
@@ -126,6 +128,7 @@
   gsap.registerPlugin(ScrollTrigger, SplitText);
   ScrollTrigger.config({ ignoreMobileResize: true });
   const media = gsap.matchMedia();
+  let lenis = null;
 
   media.add("(prefers-reduced-motion: reduce)", () => {
     show();
@@ -139,7 +142,6 @@
     placeScreen();
 
     /* Smooth scrolling, on devices with a mouse. One loop drives both libraries. */
-    let lenis = null;
     let tick = null;
     if (window.Lenis && matchMedia("(hover: hover) and (pointer: fine)").matches) {
       lenis = new Lenis({ anchors: true });
@@ -157,6 +159,7 @@
       stopped = true;
       if (tick) gsap.ticker.remove(tick);
       if (lenis) lenis.destroy();
+      lenis = null;
       root.classList.remove("motion");
       root.style.removeProperty("--dim");
       nav.classList.remove("is-hidden", "is-solid");
@@ -203,7 +206,7 @@
     let progress = 0;
     let pastHero = false;
     let direction = 1;
-    const FILM_FROM = 0.8; // from here on the screen has the whole view to itself
+    const FILM_FROM = 0.72; // from here on the screen has the whole view to itself
     const drawNav = () => {
       const filmShowing = progress > FILM_FROM && !pastHero;
       nav.classList.toggle("is-hidden", filmShowing || (pastHero && direction > 0));
@@ -211,13 +214,14 @@
     };
 
     const story = gsap.timeline({
+      id: "story",
       defaults: { ease: "none" },
       scrollTrigger: {
         trigger: hero,
         start: "top top",
-        end: "+=520%",
+        end: "+=380%",
         pin: true,
-        scrub: 1.1,
+        scrub: 0.7,
         invalidateOnRefresh: true,
         onRefresh: measure,
         onUpdate(self) {
@@ -234,37 +238,61 @@
 
     story
       .to(copy, { y: -40, autoAlpha: 0, duration: 0.8, ease: "power2.in" }, 0)
+      .to("#cue", { autoAlpha: 0, y: 10, duration: 0.4 }, 0)
       .fromTo(pose, { x: 0, y: () => poses().peek.y, scale: () => poses().peek.scale }, { y: () => poses().story.y, scale: () => poses().story.scale, duration: 1.4, ease: "power2.inOut" }, 0)
-      .fromTo(screen, full, { ...tile, borderRadius: () => call.offsetWidth * 0.009, duration: 1.3, ease: "power2.inOut" }, 4.1);
+      .fromTo("#skip-story", { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.4 }, 0.8)
+      .fromTo(screen, full, { ...tile, borderRadius: () => call.offsetWidth * 0.009, duration: 1.2, ease: "power2.inOut" }, 2.7);
 
-    say(0, 0.8, 2.0);
-    say(1, 2.4, 3.6);
-    arrive("sharebar", { yPercent: -100 }, 2.4);
-    arrive("chrome", { yPercent: -160 }, 2.55);
-    say(2, 4.0, 5.4);
-    arrive("chip", { autoAlpha: 0, y: 10 }, 4.6);
-    arrive("tiles", { autoAlpha: 0, xPercent: 18 }, 4.5);
-    say(3, 5.8, 7.0);
-    arrive("controls", { yPercent: 105 }, 5.8);
-    say(4, 7.4, 8.7);
-    story.fromTo("#ring", { autoAlpha: 0, scale: 1.03 }, { autoAlpha: 1, scale: 1, duration: 0.7, ease: "power3.out" }, 7.5);
+    // 1. What you wanted.
+    say(0, 0.7, 2.1);
 
-    // The key press. Three keys go down together; everything Meet added lets go at once.
-    say(5, 9.1);
+    // 2. What Meet gives you: each thing lands with its name on it.
+    say(1, 2.5, 4.7);
+    arrive("sharebar", { yPercent: -100 }, 2.5);
+    arrive("chrome", { yPercent: -160 }, 2.65);
+    arrive("tiles", { autoAlpha: 0, xPercent: 18 }, 2.95);
+    arrive("chip", { autoAlpha: 0, y: 10 }, 3.2);
+    arrive("controls", { yPercent: 105 }, 3.3);
+
+    // 3. What is left for the video.
+    say(2, 5.1, 6.6);
     story
-      .to(keys, { y: 5, scale: 0.96, duration: 0.18, stagger: 0.07, ease: "power2.in" }, 10.0)
-      .to(keys, { y: 0, scale: 1, duration: 0.3, stagger: 0.07, ease: "power2.out" }, 10.3)
-      .to([...$$(".piece", call), "#ring"], { autoAlpha: 0, duration: 0.6, ease: "power2.out" }, 10.3)
-      .to(root, { "--dim": 1, duration: 1.2, ease: "power2.inOut" }, 10.3)
-      .to(screen, { ...full, borderRadius: 0, duration: 1.3, ease: "power3.inOut" }, 10.4)
-      .to(lines[5], { yPercent: -135, duration: 0.45, ease: "power2.in" }, 11.0)
-      .to(pose, { y: 0, scale: 1, duration: 1.8, ease: "power3.inOut" }, 11.0)
-      .to(call, { borderRadius: 0, duration: 1.8 }, 11.0)
-      .fromTo(picture, { scale: 1.08 }, { scale: 1, duration: 3 }, 11.0)
-      .fromTo($$(".mask > span", end), { yPercent: 135 }, { yPercent: 0, duration: 0.8, ease: "power3.out" }, 12.6)
-      .fromTo($(".end-sub", end), { autoAlpha: 0 }, { autoAlpha: 0.78, duration: 0.6 }, 13.2)
-      .to({}, { duration: 0.6 });
+      .to($$(".tag", call), { autoAlpha: 0, duration: 0.4 }, 5.0)
+      .fromTo("#ring", { autoAlpha: 0, scale: 1.03 }, { autoAlpha: 1, scale: 1, duration: 0.7, ease: "power3.out" }, 5.2);
+
+    // 4. The key press. Three keys go down together; everything that was added lets go at once.
+    say(3, 7.0);
+    story
+      .to(keys, { y: 5, scale: 0.96, duration: 0.18, stagger: 0.07, ease: "power2.in" }, 8.0)
+      .to(keys, { y: 0, scale: 1, duration: 0.3, stagger: 0.07, ease: "power2.out" }, 8.3)
+      .to([...$$(".piece", call), "#ring"], { autoAlpha: 0, duration: 0.6, ease: "power2.out" }, 8.3)
+      .to(root, { "--dim": 1, duration: 1.2, ease: "power2.inOut" }, 8.3)
+      .to(screen, { ...full, borderRadius: 0, duration: 1.3, ease: "power3.inOut" }, 8.4)
+      .to(lines[3], { yPercent: -135, duration: 0.45, ease: "power2.in" }, 9.0)
+      .to(["#skip-story", "#progress"], { autoAlpha: 0, duration: 0.4 }, 9.0)
+      .to(pose, { y: 0, scale: 1, duration: 1.8, ease: "power3.inOut" }, 9.0)
+      .to(call, { borderRadius: 0, duration: 1.8 }, 9.0)
+      .fromTo(picture, { scale: 1.08 }, { scale: 1, duration: 3 }, 9.0)
+      .fromTo($$(".mask > span", end), { yPercent: 135 }, { yPercent: 0, duration: 0.8, ease: "power3.out" }, 10.6)
+      .fromTo($(".end-sub", end), { autoAlpha: 0 }, { autoAlpha: 0.78, duration: 0.6 }, 11.2)
+      .to({}, { duration: 0.6 })
+      .fromTo("#progress", { scaleX: 0 }, { scaleX: 1, duration: 9 }, 0);
     gsap.set(captions, { visibility: "visible" });
+
+    // The keys are real: click them, or press Alt Shift H, and the page plays the rest for you.
+    const playToFilm = () => {
+      const trigger = story.scrollTrigger;
+      const target = trigger.start + (trigger.end - trigger.start) * 0.985;
+      if (lenis) lenis.scrollTo(target, { duration: 2.4 });
+      else window.scrollTo({ top: target, behavior: "smooth" });
+    };
+    $("#press").addEventListener("click", playToFilm);
+    addEventListener("keydown", (event) => {
+      if (!(event.altKey && event.shiftKey && event.key.toLowerCase() === "h")) return;
+      if (!story.scrollTrigger.isActive || progress > FILM_FROM) return;
+      event.preventDefault();
+      playToFilm();
+    });
 
     // As the film scrolls away it lags behind a little, and its caption goes first.
     gsap
