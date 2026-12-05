@@ -41,7 +41,9 @@ await page.evaluate(() => {
   window.fake.stopShare();
   window.fake.stopCam();
 });
-await page.waitForTimeout(1500);
+await page.waitForTimeout(2600);
+await page.mouse.move(660, 240);
+await page.waitForTimeout(400);
 await shot(page, "waiting.png");
 
 // 6. The popup shown on other tabs.

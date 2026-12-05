@@ -319,6 +319,15 @@ test.describe("controls", () => {
     expect(await meet.evaluate(() => document.fullscreenElement)).toBe(null);
   });
 
+  test("clean view text uses its own font and colours, not the page's", async ({ meet, worker }) => {
+    await clickToolbarButton(worker);
+    await expect.poll(() => isOn(meet)).toBe(true);
+    const v = await view(meet);
+    expect(v.fontFamily).toMatch(/^"?Clean View Bricolage/);
+    expect(v.titleColor).toBe("rgb(255, 241, 214)");
+    expect(v.toastColor).toBe("rgb(255, 241, 214)");
+  });
+
   test("the bundled font loads even under a strict page policy", async ({ meet, worker }) => {
     await clickToolbarButton(worker);
     await expect

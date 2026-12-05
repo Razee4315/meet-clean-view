@@ -99,6 +99,9 @@ export function view(page) {
       fullscreenLabel: label("fullscreen"),
       fitLabel: label("fit"),
       poppedOut: !!root.pictureInPictureElement,
+      fontFamily: getComputedStyle(stage).fontFamily,
+      titleColor: getComputedStyle(root.querySelector(".empty-title")).color,
+      toastColor: getComputedStyle(root.querySelector(".toast")).color,
     };
   });
 }

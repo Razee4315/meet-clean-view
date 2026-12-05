@@ -18,8 +18,10 @@
   const INTRO_MS = 4200; // ...but stay longer right after turning on
   const TICK_MS = 500;
 
+  // Colours and type live on .stage, not :host: the host element is reset with
+  // "all: initial" (so Meet's styles can't touch it), which would wipe them out.
   const CSS = `
-    :host {
+    .stage {
       --cream: #fff1d6;
       --mauve: #c9aebb;
       --amber: #ffbe3d;
