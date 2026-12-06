@@ -38,6 +38,7 @@ function render(state) {
   if (!on && !state.inCall) text = "Join a call first, then turn it on here";
   else if (chatMissing) text = "Chat is closed in Meet. Open it with Ctrl + Alt + C";
   else if (on && !state.screen) text = "On. Waiting for someone to share their screen";
+  else if (on && settings.people && !state.peopleCount) text = `Showing ${list}. Nobody else is in view yet`;
   else if (on) text = `Showing ${list}`;
   $("caption").textContent = text;
   $("caption").classList.toggle("warn", chatMissing || (!on && !state.inCall));

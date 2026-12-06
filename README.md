@@ -137,7 +137,7 @@ They do **not** join a real Google Meet call, because that needs a signed-in Goo
 
 - Finding Meet's chat panel and button row. Clean view looks for their shape (a tall panel on the right with a text field; a wide row at the bottom with the hang-up button) because Meet's internal names change. If the row is not found, a strip of fixed height is kept instead.
 - Opening Meet's chat. Clean view clicks Meet's chat button, which it finds by its English label ("Chat with everyone") or, in other languages, by its icon. If it finds neither, it tells you to open the chat with `Ctrl+Alt+C`.
-- People with the camera off. Clean view finds them by the mark Meet puts on each person's tile (`data-participant-id`) and takes the picture and name from inside it. If Meet's page is built differently, only people with the camera on show.
+- People with the camera off. Clean view looks for the mark Meet puts on each person's tile (`data-participant-id`) and for Google profile pictures outside the chat, and reads the name written beside them. A tile Meet has hidden still counts. If it finds nobody, the browser's console gets one line saying what the page held (counts only).
 - Meet accepting a tab handed over by the extension when you click **Share screen**.
 - Starting the share automatically, which only works when Meet's button is labelled "Share screen" or "Present now" (English).
 

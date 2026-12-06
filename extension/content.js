@@ -539,15 +539,53 @@
   // ---- the other people in the call --------------------------------------------
   //
   // Anyone with a camera on is a video on the page, found the same way as the
-  // shared screen. Someone with the camera off is only a picture and a name in
-  // Meet's tile. Meet marks each tile with "data-participant-id", so those are
-  // found by that mark; without it only cameras show.
+  // shared screen. Someone with the camera off is only a picture and a name.
+  // Those are looked for in more than one way, because Meet's page cannot be
+  // relied on to stay the same:
+  //   1. the tiles Meet marks with a participant id, and the picture inside;
+  //   2. any Google profile picture on the page outside the chat panel, with
+  //      the name written next to it;
+  //   3. a marked tile with only a name: shown as its first letter.
+  // A tile that is hidden still counts: Meet hides tiles when space is short,
+  // and the person is in the call all the same.
+
+  const TILE_MARK = "[data-participant-id], [data-requested-participant-id]";
 
   function showsPicture(video) {
     const track = liveTrack(video);
     if (!track || track.muted || !(video.videoWidth > 0)) return false;
     const box = video.getBoundingClientRect();
     return box.width >= 24 && box.height >= 24;
+  }
+
+  const pictureOf = (img) => img.currentSrc || img.src || "";
+
+  // Google serves profile pictures from here, in Meet's tiles as anywhere else.
+  function isProfilePicture(src) {
+    try {
+      return /(^|\.)googleusercontent\.com$/.test(new URL(src).hostname);
+    } catch {
+      return false;
+    }
+  }
+
+  // The same picture is used at several sizes ("...=s32-c", "...=s192-c").
+  const pictureKey = (src) => src.replace(/=[swh]\d+[^/]*$/, "");
+
+  // The tile a video or picture sits in. Meet's mark settles it; failing that
+  // it is the largest box around it that holds nobody else's video or picture.
+  function tileOf(node) {
+    const marked = node.closest(TILE_MARK);
+    if (marked) return marked;
+    let tile = null;
+    for (let up = node.parentElement, steps = 0; up && up !== document.body && steps < 6; up = up.parentElement, steps++) {
+      if (up.querySelectorAll("video").length > 1) break;
+      const faces = new Set();
+      for (const img of up.querySelectorAll("img")) if (isProfilePicture(pictureOf(img))) faces.add(pictureKey(pictureOf(img)));
+      if (faces.size > 1) break;
+      tile = up;
+    }
+    return tile;
   }
 
   function tileName(tile) {
@@ -560,29 +598,55 @@
   function findPeople(list) {
     const people = [];
     const seen = new Set();
+    const used = new Set(); // tiles already shown
     const mainTrack = source ? liveTrack(source) : null;
     if (mainTrack) seen.add(mainTrack.id);
 
+    // Cameras that are on.
     for (const video of list) {
       if (video === source || !showsPicture(video)) continue;
       const track = liveTrack(video);
       if (seen.has(track.id)) continue; // Meet sometimes draws the same camera twice
       seen.add(track.id);
+      const tile = tileOf(video);
+      if (tile) {
+        used.add(tile);
+        for (const img of tile.querySelectorAll("img")) if (pictureOf(img)) seen.add(pictureKey(pictureOf(img))); // their own picture, under the video
+      }
       const style = getComputedStyle(video).transform; // Meet shows your own camera mirrored
-      people.push({ key: "v:" + track.id, video, mirrored: /^matrix\(-/.test(style), name: tileName(video.closest("[data-participant-id]")) });
+      people.push({ key: "v:" + track.id, video, mirrored: /^matrix\(-/.test(style), name: tileName(tile) });
     }
 
-    for (const tile of document.querySelectorAll("[data-participant-id]")) {
-      const id = tile.getAttribute("data-participant-id");
-      if (!id || seen.has(id)) continue;
+    // Cameras that are off: the person's picture. Largest copy first, so the sharpest one is used.
+    const panel = findSidePanel();
+    const inChat = (node) => !!(panel && panel.node && panel.node.contains(node));
+    const pictures = [...document.querySelectorAll("img")]
+      .filter((img) => pictureOf(img) && img.naturalWidth >= 16 && !inChat(img) && (img.closest(TILE_MARK) || isProfilePicture(pictureOf(img))))
+      .sort((a, b) => b.naturalWidth - a.naturalWidth);
+    for (const img of pictures) {
+      const src = pictureOf(img);
+      const key = pictureKey(src);
+      if (seen.has(key)) continue;
+      const tile = tileOf(img);
+      // A tile with a moving picture needs no still one. Only Meet's own mark is
+      // trusted to say the main picture is this person's: a guess that is wrong
+      // there would hide the very person who is presenting.
+      const sure = !!(tile && tile.matches(TILE_MARK));
+      if (tile && [...tile.querySelectorAll("video")].some((v) => (sure && v === source) || (v !== source && showsPicture(v)))) continue;
+      seen.add(key);
+      if (tile) used.add(tile);
+      people.push({ key: "p:" + key, image: src, name: tileName(tile) || (img.alt || "").trim().slice(0, 40) });
+    }
+
+    // Marked tiles with a name and nothing else.
+    for (const tile of document.querySelectorAll(TILE_MARK)) {
+      const id = tile.getAttribute("data-participant-id") || tile.getAttribute("data-requested-participant-id");
+      if (!id || seen.has(id) || used.has(tile) || inChat(tile)) continue;
       seen.add(id);
       if ([...tile.querySelectorAll("video")].some((v) => v === source || showsPicture(v))) continue;
-      const box = tile.getBoundingClientRect();
-      if (box.width < 24 || box.height < 24) continue;
-      const picture = [...tile.querySelectorAll("img")].find((img) => img.naturalWidth >= 16 && img.getBoundingClientRect().width >= 16);
+      if ([...tile.querySelectorAll("img")].some((img) => seen.has(pictureKey(pictureOf(img))))) continue;
       const name = tileName(tile);
-      if (!picture && !name) continue;
-      people.push({ key: "t:" + id, image: picture ? picture.currentSrc || picture.src : "", name });
+      if (name) people.push({ key: "t:" + id, image: "", name });
     }
     return people;
   }
@@ -645,6 +709,15 @@
     ui.more.setAttribute("aria-label", `${extra} more in the call`);
     ui.faces.hidden = !people.length;
     ui.peopleCount = people.length;
+
+    // Switched on with nobody found: leave a note of what the page holds (counts
+    // only, nothing about anyone) in the browser's console, once, to work from.
+    if (settings.people && !people.length && !ui.peopleNoted) {
+      ui.peopleNoted = true;
+      const count = (selector) => document.querySelectorAll(selector).length;
+      const faces = [...document.querySelectorAll("img")].filter((img) => isProfilePicture(pictureOf(img))).length;
+      console.info(`[Clean View] People found nobody. On the page: ${count("video")} videos, ${list.length} of them playing, ${count(TILE_MARK)} marked tiles, ${faces} profile pictures, ${count(".notranslate")} names.`);
+    }
   }
 
   function show(video) {
@@ -695,15 +768,19 @@
       const own = field.getBoundingClientRect();
       if (own.width < 60 || own.height < 12) continue;
       let panel = null;
+      let panelNode = null;
       for (let node = field.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
         const box = node.getBoundingClientRect();
         if (box.width > widest) break;
-        if (box.width >= 240 && box.height >= Math.min(320, vh * 0.45)) panel = box;
+        if (box.width >= 240 && box.height >= Math.min(320, vh * 0.45)) {
+          panel = box;
+          panelNode = node;
+        }
       }
       if (panel && panel.left >= vw * 0.35 && panel.right <= vw + 1) {
         const top = Math.max(0, Math.round(panel.top));
         const left = Math.round(panel.left);
-        return { left, top, width: Math.min(vw, Math.round(panel.right)) - left, height: Math.min(vh, Math.round(panel.bottom)) - top };
+        return { left, top, width: Math.min(vw, Math.round(panel.right)) - left, height: Math.min(vh, Math.round(panel.bottom)) - top, node: panelNode };
       }
     }
     return null;
@@ -1152,6 +1229,7 @@
       screen: !!(ui && ui.video.srcObject),
       chatOpen: !!findSidePanel(),
       chatShown: !!(ui && ui.chatShown),
+      peopleCount: ui ? ui.peopleCount : 0,
       fullscreen: fullscreenQuery.matches,
       inCall: /^\/[a-z]{3,}-[a-z]{3,}-[a-z]{3,}/.test(location.pathname),
     };

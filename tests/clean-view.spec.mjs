@@ -449,6 +449,39 @@ test.describe("keeping the people in the call on screen", () => {
     await expect.poll(() => people(page).then((list) => list.filter((p) => p.name === "Zoe"))).toEqual([{ name: "Zoe", stream: await fake(page, "id", "cam"), picture: false, text: "" }]);
   });
 
+  // What a bubble shows, in a word: "Zoe:video", "Omar:picture", "Zoe:Z".
+  const who = (page) => people(page).then((list) => list.map((p) => `${p.name}:${p.stream ? "video" : p.picture ? "picture" : p.text}`));
+  const withPeople = async (page, worker, query) => {
+    await page.goto(MEET_URL + query);
+    await turnOn(page, worker);
+    await page.keyboard.press("v");
+  };
+
+  test("with every camera off, the people still show", async ({ browserKit, worker }) => {
+    // Someone is presenting and nobody has a camera on: the shared screen is the only video.
+    await withPeople(browserKit.page, worker, "?share&away");
+    await expect.poll(() => who(browserKit.page)).toEqual(["Omar:picture", "Zoe:Z"]);
+    expect((await view(browserKit.page)).nextHidden).toBe(true); // one video on the page
+  });
+
+  test("a tile Meet has hidden for lack of space still counts", async ({ browserKit, worker }) => {
+    await withPeople(browserKit.page, worker, "?share&cam&away&tucked");
+    await expect.poll(() => who(browserKit.page)).toEqual(["Zoe:video", "Omar:picture"]);
+  });
+
+  test("without Meet's marks on the tiles, people are found by their profile pictures", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await withPeople(page, worker, "?share&cam&away&plain");
+    // Zoe by her camera, Omar by his picture. The small pictures beside chat messages are not more people.
+    await expect.poll(() => who(page)).toEqual(["Zoe:video", "Omar:picture"]);
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+    await page.waitForTimeout(1200);
+    expect(await who(page)).toEqual(["Zoe:video", "Omar:picture"]);
+
+    await fake(page, "stopCam");
+    await expect.poll(() => who(page)).toEqual(["Omar:picture"]);
+  });
+
   test("the bubbles follow who is there, and it says when there is nobody", async ({ meet, worker }) => {
     await turnOn(meet, worker);
     await meet.keyboard.press("v");
@@ -799,8 +832,10 @@ test.describe("the menu on the toolbar icon", () => {
     await expect.poll(() => view(meet).then((v) => v.objectFit)).toBe("cover");
     await sw(popup, "People").click();
     await expect.poll(() => view(meet).then((v) => v.people.length)).toBe(1);
-    await expect(popup.getByText("Showing the screen, people and call buttons")).toBeVisible();
+    await expect(popup.getByText("Showing the screen, people and call buttons", { exact: true })).toBeVisible();
     await expect(sw(popup, "People")).toHaveAttribute("aria-checked", "true");
+    await fake(meet, "alone"); // the menu says so when there is nobody to show
+    await expect(popup.getByText("Showing the screen, people and call buttons. Nobody else is in view yet")).toBeVisible({ timeout: 4000 });
 
     await expect(sw(popup, "Call buttons")).toHaveAttribute("aria-checked", "true");
     await expect(sw(popup, "Chat")).toHaveAttribute("aria-checked", "false");

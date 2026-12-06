@@ -31,9 +31,10 @@
       body.chat-open #share { width: 560px; height: 315px; }
       #cam { width: 240px; height: 135px; }
       #ghost { display: none; }
-      #away { display: none; position: absolute; left: 860px; top: 207px; width: 240px; height: 135px; border-radius: 12px; background: #3c4043; align-items: center; justify-content: center; }
-      body.away #away { display: flex; }
+      #away { position: absolute; left: 860px; top: 207px; width: 240px; height: 135px; border-radius: 12px; background: #3c4043; align-items: center; justify-content: center; }
+      #away.tucked { display: none; } /* Meet hides tiles when space is short */
       #away img { width: 64px; height: 64px; border-radius: 50%; }
+      .chat-face { width: 28px; height: 28px; border-radius: 50%; }
 
       #panel {
         position: fixed; top: 16px; right: 16px; bottom: 96px; width: 360px; box-sizing: border-box;
@@ -81,11 +82,6 @@
       <div class="tile" id="zoe" data-participant-id="spaces/fake/devices/2">
         <video id="cam" autoplay muted playsinline></video>
         <div class="name notranslate">Zoe</div>
-      </div>
-      <!-- Someone with the camera off: Meet shows their picture and name, and no video. -->
-      <div class="tile" id="away" data-participant-id="spaces/fake/devices/3">
-        <img id="away-picture" alt="" />
-        <div class="name notranslate">Omar</div>
       </div>
       <video id="ghost" autoplay muted playsinline></video>
     </div>
@@ -306,26 +302,57 @@
       if (want.has("ghost")) window.fake.startGhost();
       if (want.has("chat")) toggleChat(true);
 
-      // "away": a third person whose camera is off. Their round picture is drawn here.
-      {
+      // "away": Omar, a third person whose camera is off. Meet shows his picture and name, and
+      // no video. With "tucked" his tile is in the page but hidden, as when space is short.
+      // "plain": a Meet page without the participant marks on its tiles, and with profile
+      // pictures served by Google, in the tiles and beside a chat message.
+      const plain = want.has("plain");
+      const FACE = "https://lh3.googleusercontent.com/a/";
+      function drawnFace(letter, colour) {
         const c = Object.assign(document.createElement("canvas"), { width: 96, height: 96 });
         const g = c.getContext("2d");
-        g.fillStyle = "#e8a87c";
+        g.fillStyle = colour;
         g.fillRect(0, 0, 96, 96);
         g.fillStyle = "#3b2a20";
         g.font = "500 44px Arial, sans-serif";
         g.textAlign = "center";
         g.textBaseline = "middle";
-        g.fillText("O", 48, 51);
-        $("away-picture").src = c.toDataURL();
-        window.fake.away = (there = true) => document.body.classList.toggle("away", there);
-        // Zoe leaves the call: her tile goes, as it would in Meet.
-        window.fake.alone = () => {
-          stop("cam");
-          $("zoe").style.display = "none";
-        };
-        if (want.has("away")) window.fake.away();
+        g.fillText(letter, 48, 51);
+        return c.toDataURL();
       }
+      window.fake.away = (there = true) => {
+        if ($("away")) $("away").remove();
+        if (!there) return;
+        const tile = document.createElement("div");
+        tile.className = "tile" + (want.has("tucked") ? " tucked" : "");
+        tile.id = "away";
+        if (!plain) tile.setAttribute("data-participant-id", "spaces/fake/devices/3");
+        const picture = document.createElement("img");
+        picture.alt = "";
+        picture.src = plain ? FACE + "omar=s192-c-mo" : drawnFace("O", "#e8a87c");
+        const name = document.createElement("div");
+        name.className = "name notranslate";
+        name.textContent = "Omar";
+        tile.append(picture, name);
+        document.querySelector(".grid").append(tile);
+      };
+      // Zoe leaves the call: her tile goes, as it would in Meet.
+      window.fake.alone = () => {
+        stop("cam");
+        $("zoe").remove();
+      };
+      if (plain) {
+        for (const tile of document.querySelectorAll("[data-participant-id]")) tile.removeAttribute("data-participant-id");
+        // The same people's small pictures beside their chat messages: not more people.
+        for (const who of ["omar=s32-c-mo", "zoe=s32-c-mo"]) {
+          const face = document.createElement("img");
+          face.className = "chat-face";
+          face.alt = "";
+          face.src = FACE + who;
+          $("messages").append(face);
+        }
+      }
+      if (want.has("away")) window.fake.away();
     </script>
   </body>
 </html>

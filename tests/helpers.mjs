@@ -76,6 +76,10 @@ export async function launch({ viewport = { width: 1280, height: 720 }, allowCap
       body: fakeMeet,
     });
   });
+  // Google's profile pictures, as Meet's tiles and chat use them.
+  await context.route("https://lh3.googleusercontent.com/**", (route) =>
+    route.fulfill({ status: 200, contentType: "image/webp", path: path.join(here, "assets", "scene.webp") })
+  );
   await context.route("https://example.com/**", (route) =>
     route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: MOVIE_PAGE })
   );
