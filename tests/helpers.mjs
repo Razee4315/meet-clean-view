@@ -167,6 +167,15 @@ export function view(page) {
       fitLabel: label("fit"),
       chatOn: pressed("chat"),
       controlsOn: pressed("controls"),
+      peopleOn: pressed("people"),
+      // The bubbles for the other people: whose stream or picture each one shows.
+      people: root.querySelector(".faces").hidden
+        ? []
+        : [...root.querySelectorAll(".person:not([hidden])")].map((node) => {
+            const video = node.querySelector("video");
+            const image = node.querySelector("img");
+            return { name: node.getAttribute("aria-label"), stream: video && video.srcObject ? video.srcObject.id : null, picture: !!(image && image.naturalWidth), text: video || image ? "" : node.textContent };
+          }),
       poppedOut: !!root.pictureInPictureElement,
       fontFamily: getComputedStyle(stage).fontFamily,
       titleColor: getComputedStyle(root.querySelector(".empty-title")).color,

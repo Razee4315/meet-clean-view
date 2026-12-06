@@ -26,6 +26,7 @@
   const CALL_BAR_FALLBACK = 88; // height of Meet's button row when it cannot be found
   const CORNER = 16; // how round the corners of the space left for the chat are
   const INTRO_TIMES = 3; // how many times the "how to get back" tip is shown
+  const MAX_PEOPLE = 5; // bubbles shown at once; the rest become a "+2"
 
   const EVENT_ID = "clean-view:share-id";
   const EVENT_STATE = "clean-view:share-state";
@@ -35,6 +36,7 @@
   const DEFAULTS = {
     chat: true, // keep Meet's chat panel on screen when it is open
     controls: false, // keep Meet's row of call buttons on screen
+    people: false, // show the other people in the call as small bubbles over the screen
     fill: false, // crop the picture to fill the space instead of fitting it
     fullscreen: false, // go full screen whenever clean view is on
   };
@@ -94,6 +96,7 @@
       overflow: hidden;
       cursor: none;
       user-select: none;
+      container-type: inline-size;
       transition: right 0.22s ease, bottom 0.22s ease;
     }
     .stage.awake { cursor: default; }
@@ -145,6 +148,44 @@
       color: var(--muted);
     }
 
+    /* The other people in the call: round bubbles down the right-hand side. */
+    .faces {
+      --size: clamp(72px, 13vh, 132px);
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      pointer-events: none;
+    }
+    .faces[hidden] { display: none; }
+    .person {
+      position: relative;
+      display: grid;
+      place-items: center;
+      width: var(--size);
+      height: var(--size);
+      overflow: hidden;
+      border-radius: 50%;
+      background: #24262b;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28), 0 10px 28px rgba(0, 0, 0, 0.5);
+      font-size: calc(var(--size) * 0.36);
+      font-weight: 600;
+      color: var(--text);
+      animation: pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+    }
+    .person video, .person img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .person[hidden] { display: none; }
+    .person.mirrored video { transform: scaleX(-1); }
+    .person.more { background: rgba(16, 17, 21, 0.86); font-size: calc(var(--size) * 0.28); }
+
     /* Short messages at the top. */
     .toast {
       position: absolute;
@@ -177,13 +218,13 @@
       bottom: 24px;
       display: flex;
       align-items: center;
-      gap: 4px;
-      padding: 6px;
-      border: 1px solid var(--line);
-      border-radius: 22px;
-      background: var(--glass);
+      gap: 6px;
+      padding: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 26px;
+      background: rgba(16, 17, 21, 0.84);
       backdrop-filter: blur(28px) saturate(1.6);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 20px 48px rgba(0, 0, 0, 0.5);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 20px 48px rgba(0, 0, 0, 0.55);
       opacity: 0;
       transform: translate(-50%, 12px) scale(0.97);
       transition: opacity 0.22s ease, transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.15);
@@ -197,43 +238,42 @@
       position: relative;
       display: grid;
       place-items: center;
-      width: 40px;
-      height: 40px;
-      border-radius: 14px;
-      color: rgba(255, 255, 255, 0.84);
+      width: 48px;
+      height: 48px;
+      border-radius: 17px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
       cursor: pointer;
       transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
     }
     .btn[hidden] { display: none; }
-    .btn:hover { background: rgba(255, 255, 255, 0.13); color: #fff; }
+    .btn:hover { background: rgba(255, 255, 255, 0.2); }
     .btn:active { transform: scale(0.93); }
     .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .btn[aria-pressed="true"] { background: rgba(255, 255, 255, 0.94); color: var(--ink); }
+    .btn[aria-pressed="true"] { background: #fff; color: var(--ink); }
     .btn[aria-pressed="true"]:hover { background: #fff; color: var(--ink); }
 
     .btn.back {
       display: flex;
-      gap: 8px;
+      gap: 9px;
       width: auto;
-      padding: 0 15px 0 11px;
-      background: rgba(255, 255, 255, 0.1);
-      color: #fff;
-      font-size: 13.5px;
+      padding: 0 18px 0 13px;
+      background: rgba(255, 255, 255, 0.14);
+      font-size: 15px;
       font-weight: 600;
       letter-spacing: -0.005em;
       white-space: nowrap;
     }
-    .btn.back:hover { background: rgba(255, 255, 255, 0.2); }
-
-    .sep { flex: none; width: 1px; height: 20px; margin: 0 4px; background: rgba(255, 255, 255, 0.12); }
+    .btn.back:hover { background: rgba(255, 255, 255, 0.24); }
+    .sep { flex: none; width: 1px; height: 24px; margin: 0 3px; background: rgba(255, 255, 255, 0.16); }
 
     svg {
       display: block;
-      width: 19px;
-      height: 19px;
+      width: 25px;
+      height: 25px;
       fill: none;
       stroke: currentColor;
-      stroke-width: 1.75;
+      stroke-width: 2;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
@@ -246,12 +286,12 @@
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 7px 6px 11px;
-      border: 1px solid var(--line);
-      border-radius: 11px;
-      background: rgba(13, 15, 19, 0.94);
+      padding: 7px 8px 7px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 12px;
+      background: rgba(13, 15, 19, 0.96);
       color: var(--text);
-      font-size: 12.5px;
+      font-size: 13.5px;
       font-weight: 500;
       letter-spacing: 0;
       white-space: nowrap;
@@ -264,22 +304,36 @@
     .key {
       display: grid;
       place-items: center;
-      min-width: 20px;
-      height: 20px;
-      padding: 0 5px;
+      min-width: 22px;
+      height: 22px;
+      padding: 0 6px;
       border-radius: 6px;
-      background: rgba(255, 255, 255, 0.14);
-      font-size: 11px;
+      background: rgba(255, 255, 255, 0.16);
+      font-size: 12px;
       font-weight: 700;
+    }
+
+    /* Beside an open chat, or in a small window, the arrow says it alone. */
+    @container (max-width: 640px) {
+      .btn.back { width: 48px; padding: 0; justify-content: center; }
+      .back-text { display: none; }
+    }
+    @container (max-width: 470px) {
+      .dock { gap: 3px; padding: 6px; }
+      .btn { width: 40px; height: 40px; border-radius: 14px; }
+      .btn.back { width: 40px; }
+      .sep { margin: 0; }
+      svg { width: 21px; height: 21px; }
     }
 
     @keyframes dim { from { opacity: 0; } }
     @keyframes lift { to { opacity: 0; } }
     @keyframes part { from { clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0 0 0 0); } }
+    @keyframes pop { from { opacity: 0; transform: scale(0.8); } }
     @keyframes breathe { 50% { opacity: 0.55; transform: scale(0.97); } }
 
     @media (prefers-reduced-motion: reduce) {
-      .frame, .screen, .unlit { animation: none; }
+      .frame, .screen, .unlit, .person { animation: none; }
       .stage, .dock, .toast, .tip, .btn { transition: none; }
     }
   `;
@@ -316,21 +370,26 @@
     @media (prefers-reduced-motion: reduce) { .note { animation: none; } }
   `;
 
-  // Icon outlines on a 24x24 grid. A leading "*" marks a filled shape.
-  const SCREEN = "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z";
+  // Icon outlines on a 24x24 grid, drawn for a 2px line. A leading "*" marks a filled shape.
+  const SCREEN = "M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z";
+  const DOT = (x, y) => `*M${x} ${y - 1.5}a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z`;
   const ICONS = {
-    back: ["M19 12H5", "M11 6l-6 6 6 6"],
-    chat: ["M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7.5L8 19.2V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"],
-    controls: ["M6.5 8.5h11a3.5 3.5 0 0 1 0 7h-11a3.5 3.5 0 0 1 0-7z", "*M7 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z", "*M12 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z", "*M17 10.9a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2z"],
-    fill: [SCREEN, "M10 12H7m0 0l2-2m-2 2l2 2", "M14 12h3m0 0l-2-2m2 2l-2 2"],
-    fit: [SCREEN, "M8 9.5h8v5H8z"],
-    next: ["M17 3l3 3-3 3", "M4 11V9a3 3 0 0 1 3-3h13", "M7 21l-3-3 3-3", "M20 13v2a3 3 0 0 1-3 3H4"],
-    pip: [SCREEN, "*M12 11.5h6v4.5h-6z"],
-    expand: ["M4 9V5a1 1 0 0 1 1-1h4", "M15 4h4a1 1 0 0 1 1 1v4", "M20 15v4a1 1 0 0 1-1 1h-4", "M9 20H5a1 1 0 0 1-1-1v-4"],
-    shrink: ["M9 4v4a1 1 0 0 1-1 1H4", "M20 9h-4a1 1 0 0 1-1-1V4", "M15 20v-4a1 1 0 0 1 1-1h4", "M4 15h4a1 1 0 0 1 1 1v4"],
+    back: ["M20 12H5", "M11 5l-7 7 7 7"],
+    // A speech bubble with two lines of writing.
+    chat: ["M6 4h12a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3h-5.5L8 20.5V17H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z", "M8 9h8", "M8 12.5h5"],
+    // Two people, head and shoulders.
+    people: ["M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M2.5 20a6.5 6.5 0 0 1 13 0", "M16 4.6a3.5 3.5 0 0 1 0 6.8", "M18.5 14.6A6.5 6.5 0 0 1 21.5 20"],
+    // The window with Meet's row of round buttons along the bottom.
+    controls: [SCREEN, DOT(7.6, 14.4), DOT(12, 14.4), DOT(16.4, 14.4)],
+    fill: [SCREEN, "M7.5 12h9", "M10 9.5L7.5 12l2.5 2.5", "M14 9.5l2.5 2.5-2.5 2.5"],
+    fit: [SCREEN, "*M8 9h8v6H8z"],
+    next: ["M17 2.5l3.5 3.5L17 9.5", "M3.5 11V9a3 3 0 0 1 3-3h14", "M7 21.5L3.5 18 7 14.5", "M20.5 13v2a3 3 0 0 1-3 3h-14"],
+    pip: [SCREEN, "*M12 11.5h6.5v5H12z"],
+    expand: ["M3.5 9V5.5a2 2 0 0 1 2-2H9", "M15 3.5h3.5a2 2 0 0 1 2 2V9", "M20.5 15v3.5a2 2 0 0 1-2 2H15", "M9 20.5H5.5a2 2 0 0 1-2-2V15"],
+    shrink: ["M9 3.5V7a2 2 0 0 1-2 2H3.5", "M20.5 9H17a2 2 0 0 1-2-2V3.5", "M15 20.5V17a2 2 0 0 1 2-2h3.5", "M3.5 15H7a2 2 0 0 1 2 2v3.5"],
   };
 
-  const KEYS = { escape: "exit", f: "fullscreen", z: "fit", n: "next", p: "pip", c: "chat", b: "controls" };
+  const KEYS = { escape: "exit", f: "fullscreen", z: "fit", n: "next", p: "pip", c: "chat", b: "controls", v: "people" };
 
   const fullscreenQuery = window.matchMedia("(display-mode: fullscreen)");
 
@@ -477,6 +536,117 @@
       .map((entry) => entry.v);
   }
 
+  // ---- the other people in the call --------------------------------------------
+  //
+  // Anyone with a camera on is a video on the page, found the same way as the
+  // shared screen. Someone with the camera off is only a picture and a name in
+  // Meet's tile. Meet marks each tile with "data-participant-id", so those are
+  // found by that mark; without it only cameras show.
+
+  function showsPicture(video) {
+    const track = liveTrack(video);
+    if (!track || track.muted || !(video.videoWidth > 0)) return false;
+    const box = video.getBoundingClientRect();
+    return box.width >= 24 && box.height >= 24;
+  }
+
+  function tileName(tile) {
+    if (!tile) return "";
+    const label = tile.querySelector(".notranslate, [data-self-name]");
+    const picture = tile.querySelector("img[alt]");
+    return ((label && label.textContent) || (picture && picture.alt) || "").trim().slice(0, 40);
+  }
+
+  function findPeople(list) {
+    const people = [];
+    const seen = new Set();
+    const mainTrack = source ? liveTrack(source) : null;
+    if (mainTrack) seen.add(mainTrack.id);
+
+    for (const video of list) {
+      if (video === source || !showsPicture(video)) continue;
+      const track = liveTrack(video);
+      if (seen.has(track.id)) continue; // Meet sometimes draws the same camera twice
+      seen.add(track.id);
+      const style = getComputedStyle(video).transform; // Meet shows your own camera mirrored
+      people.push({ key: "v:" + track.id, video, mirrored: /^matrix\(-/.test(style), name: tileName(video.closest("[data-participant-id]")) });
+    }
+
+    for (const tile of document.querySelectorAll("[data-participant-id]")) {
+      const id = tile.getAttribute("data-participant-id");
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      if ([...tile.querySelectorAll("video")].some((v) => v === source || showsPicture(v))) continue;
+      const box = tile.getBoundingClientRect();
+      if (box.width < 24 || box.height < 24) continue;
+      const picture = [...tile.querySelectorAll("img")].find((img) => img.naturalWidth >= 16 && img.getBoundingClientRect().width >= 16);
+      const name = tileName(tile);
+      if (!picture && !name) continue;
+      people.push({ key: "t:" + id, image: picture ? picture.currentSrc || picture.src : "", name });
+    }
+    return people;
+  }
+
+  // Bring the bubbles in line with who is there now. A bubble keeps its place
+  // once made, so the row does not shuffle while people come and go.
+  function showPeople(list) {
+    if (!ui) return;
+    const people = settings.people ? findPeople(list) : [];
+    const shown = people.length > MAX_PEOPLE ? people.slice(0, MAX_PEOPLE - 1) : people;
+    const keep = new Set(shown.map((p) => p.key));
+
+    for (const [key, bubble] of ui.persons) {
+      if (keep.has(key)) continue;
+      if (bubble.video) bubble.video.srcObject = null;
+      bubble.node.remove();
+      ui.persons.delete(key);
+    }
+
+    for (const person of shown) {
+      let bubble = ui.persons.get(person.key);
+      if (!bubble) {
+        bubble = { node: el("div", "person"), video: null, image: null };
+        bubble.node.setAttribute("role", "img");
+        ui.persons.set(person.key, bubble);
+        ui.faces.insertBefore(bubble.node, ui.more);
+      }
+      const label = person.name || "Someone in the call";
+      if (bubble.node.getAttribute("aria-label") !== label) bubble.node.setAttribute("aria-label", label);
+
+      if (person.video) {
+        if (!bubble.video) {
+          bubble.video = el("video");
+          bubble.video.muted = true;
+          bubble.video.autoplay = true;
+          bubble.video.playsInline = true;
+          bubble.node.replaceChildren(bubble.video);
+        }
+        const stream = streamFor(person.video);
+        if (bubble.video.srcObject !== stream) {
+          bubble.video.srcObject = stream;
+          bubble.video.play().catch(() => {});
+        }
+        bubble.node.classList.toggle("mirrored", person.mirrored);
+      } else if (person.image) {
+        if (!bubble.image) {
+          bubble.image = el("img");
+          bubble.image.alt = "";
+          bubble.node.replaceChildren(bubble.image);
+        }
+        if (bubble.image.src !== person.image) bubble.image.src = person.image;
+      } else if (bubble.node.textContent !== person.name[0].toUpperCase()) {
+        bubble.node.textContent = person.name[0].toUpperCase(); // no picture: the first letter of the name
+      }
+    }
+
+    const extra = people.length - shown.length;
+    ui.more.hidden = !extra;
+    ui.more.textContent = extra ? "+" + extra : "";
+    ui.more.setAttribute("aria-label", `${extra} more in the call`);
+    ui.faces.hidden = !people.length;
+    ui.peopleCount = people.length;
+  }
+
   function show(video) {
     source = video;
     const stream = video ? streamFor(video) : null;
@@ -506,6 +676,7 @@
 
     if (want !== source || (want ? streamFor(want) : null) !== ui.video.srcObject) show(want);
     ui.stage.classList.toggle("waiting", !ui.video.srcObject);
+    showPeople(list);
   }
 
   // ---- finding the parts of Meet to keep on screen ---------------------------
@@ -670,6 +841,8 @@
     ui.stage.classList.toggle("fill", settings.fill);
     relabel(ui.fit, settings.fill ? "fit" : "fill", settings.fill ? "Fit the whole picture" : "Fill the screen", settings.fill);
     relabel(ui.controls, "controls", settings.controls ? "Hide call buttons" : "Show call buttons", settings.controls);
+    relabel(ui.people, "people", settings.people ? "Hide people" : "Show people", settings.people);
+    showPeople(candidates());
     showFullscreenState();
     layout();
     showChatState();
@@ -689,6 +862,7 @@
   // Change one or more settings, from the keyboard, the dock or the popup.
   function change(patch, announce) {
     const changed = [];
+    let peopleChanged = false;
     for (const key of Object.keys(DEFAULTS)) {
       if (!(key in patch) || settings[key] === !!patch[key]) continue;
       settings[key] = !!patch[key];
@@ -703,10 +877,13 @@
         if (key === "fill") toast(settings.fill ? "Filling the screen" : "Showing the whole picture");
         if (key === "chat") toast(settings.chat ? "Chat stays on screen" : "Chat hidden");
         if (key === "controls") toast(settings.controls ? "Call buttons stay on screen" : "Call buttons hidden");
+        if (key === "people") peopleChanged = true;
       }
     }
     save(changed);
     applySettings();
+    // Said last, once the bubbles are drawn, so it can say when there is nobody to show.
+    if (peopleChanged) toast(!settings.people ? "People hidden" : ui.peopleCount ? "People stay on screen" : "Nobody else to show yet");
   }
 
   function nextVideo() {
@@ -748,6 +925,7 @@
       change({ chat: !settings.chat }, true);
     },
     controls: () => change({ controls: !settings.controls }, true),
+    people: () => change({ people: !settings.people }, true),
     next: nextVideo,
     pip: togglePopOut,
   };
@@ -863,6 +1041,14 @@
 
     const chat = button("chat", "chat", "Show chat", "C");
     const controls = button("controls", "controls", "Show call buttons", "B");
+    const people = button("people", "people", "Show people", "V");
+
+    const faces = el("div", "faces");
+    faces.hidden = true;
+    const more = el("div", "person more");
+    more.setAttribute("role", "img");
+    more.hidden = true;
+    faces.append(more);
     const fit = button("fit", "fill", "Fill the screen", "Z");
     const next = button("next", "next", "Next video", "N");
     const pip = button("pip", "pip", "Pop out", "P");
@@ -871,8 +1057,8 @@
     next.hidden = true;
     pip.hidden = !document.pictureInPictureEnabled;
 
-    dock.append(back, el("span", "sep"), chat, controls, el("span", "sep"), fit, next, pip, fullscreen);
-    stage.append(video, empty, toastBox, dock);
+    dock.append(back, el("span", "sep"), chat, people, controls, el("span", "sep"), fit, next, pip, fullscreen);
+    stage.append(video, empty, faces, toastBox, dock);
     frame.append(cover, ...curtains, ...corners, stage);
     root.append(frame);
 
@@ -889,7 +1075,8 @@
     video.addEventListener("leavepictureinpicture", () => relabel(pip, "pip", "Pop out", false));
 
     return {
-      host, root, frame, cover, curtains, corners, stage, video, toast: toastBox, dock, chat, controls, fit, next, pip, fullscreen,
+      host, root, frame, cover, curtains, corners, stage, video, toast: toastBox, dock, chat, controls, people, fit, next, pip, fullscreen,
+      faces, more, persons: new Map(), peopleCount: 0, // the bubbles for the other people in the call
       chatShown: false, // Meet's chat is on screen right now
       panelOpen: null, // Meet's side panel was open at the last look (null: not looked yet)
       panelMissed: 0,
@@ -930,7 +1117,7 @@
 
   function disable() {
     if (!ui) return;
-    const { host, root, frame, stage, video } = ui;
+    const { host, root, frame, stage, video, persons } = ui;
     ui = null;
     source = null;
     pinned = false;
@@ -949,6 +1136,7 @@
     stage.classList.add("leaving");
     setTimeout(() => {
       video.srcObject = null;
+      for (const bubble of persons.values()) if (bubble.video) bubble.video.srcObject = null;
       host.remove();
     }, 180);
 

@@ -181,7 +181,8 @@ section {
   min-width: 0;
 }
 
-.keys div:last-child {
+.keys div:last-child,
+.keys .wide {
   grid-column: 1 / -1;
 }
 

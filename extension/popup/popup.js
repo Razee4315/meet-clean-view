@@ -16,7 +16,7 @@ function show(viewId) {
 
 // ---- 1. switches on a Meet tab ---------------------------------------------------
 
-const SWITCHES = { "sw-on": "on", "sw-chat": "chat", "sw-controls": "controls", "sw-fullscreen": "fullscreen", "sw-fill": "fill" };
+const SWITCHES = { "sw-on": "on", "sw-chat": "chat", "sw-people": "people", "sw-controls": "controls", "sw-fullscreen": "fullscreen", "sw-fill": "fill" };
 
 // Messages go through the background worker, which loads the page script first
 // if this Meet tab was opened before the extension was installed or updated.
@@ -30,8 +30,8 @@ function render(state) {
   $("master-label").textContent = on ? "Clean view is on" : "Turn on clean view";
 
   // One line under the picture: what is (or will be) on screen, or what is missing.
-  const kept = ["chat", "controls"].filter((key) => settings[key]).map((key) => (key === "chat" ? "chat" : "call buttons"));
-  const list = kept.length === 2 ? "the screen, chat and call buttons" : kept.length ? `the screen and ${kept[0]}` : "only the screen";
+  const kept = ["chat", "people", "controls"].filter((key) => settings[key]).map((key) => (key === "controls" ? "call buttons" : key));
+  const list = kept.length ? `the screen${kept.length > 1 ? ", " + kept.slice(0, -1).join(", ") : ""} and ${kept[kept.length - 1]}` : "only the screen";
   // Clean view opens Meet's chat by itself. This is for when it could not.
   const chatMissing = on && settings.chat && !state.chatShown;
   let text = `Will show ${list}`;
@@ -58,6 +58,7 @@ function drawPreview(state, chatMissing) {
   pv.classList.toggle("chat", on && settings.chat);
   pv.classList.toggle("chat-closed", chatMissing);
   pv.classList.toggle("bar", on && settings.controls);
+  pv.classList.toggle("people", on && settings.people);
 
   const width = PREVIEW.width;
   const height = PREVIEW.height - (full ? 0 : PREVIEW.chrome);
@@ -68,6 +69,7 @@ function drawPreview(state, chatMissing) {
     const fitW = Math.min(w, (h * 16) / 9);
     screen = settings.fill ? { x: 0, y: 0, w, h } : { x: (w - fitW) / 2, y: (h - (fitW * 9) / 16) / 2, w: fitW, h: (fitW * 9) / 16 };
     place($("pv-chat"), { x: w + 4, y: 4, w: PREVIEW.chat - 8, h: h - 8 });
+    place($("pv-people"), { x: w - 24, y: 7, w: 17, h: 38 });
   }
   place($("pv-screen"), screen);
 }

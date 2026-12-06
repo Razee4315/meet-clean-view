@@ -31,6 +31,9 @@
       body.chat-open #share { width: 560px; height: 315px; }
       #cam { width: 240px; height: 135px; }
       #ghost { display: none; }
+      #away { display: none; position: absolute; left: 860px; top: 207px; width: 240px; height: 135px; border-radius: 12px; background: #3c4043; align-items: center; justify-content: center; }
+      body.away #away { display: flex; }
+      #away img { width: 64px; height: 64px; border-radius: 50%; }
 
       #panel {
         position: fixed; top: 16px; right: 16px; bottom: 96px; width: 360px; box-sizing: border-box;
@@ -71,13 +74,18 @@
   <body>
     <div class="top" id="top"><span class="chip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /><path d="M12 14V9m0 0l-2.5 2.5M12 9l2.5 2.5" /><path d="M8 20h8" /></svg>Amina is presenting</span></div>
     <div class="grid">
-      <div class="tile">
+      <div class="tile" data-participant-id="spaces/fake/devices/1">
         <video id="share" autoplay muted playsinline></video>
-        <div class="name">Amina (presentation)</div>
+        <div class="name notranslate">Amina (presentation)</div>
       </div>
-      <div class="tile">
+      <div class="tile" id="zoe" data-participant-id="spaces/fake/devices/2">
         <video id="cam" autoplay muted playsinline></video>
-        <div class="name">Zoe</div>
+        <div class="name notranslate">Zoe</div>
+      </div>
+      <!-- Someone with the camera off: Meet shows their picture and name, and no video. -->
+      <div class="tile" id="away" data-participant-id="spaces/fake/devices/3">
+        <img id="away-picture" alt="" />
+        <div class="name notranslate">Omar</div>
       </div>
       <video id="ghost" autoplay muted playsinline></video>
     </div>
@@ -297,6 +305,27 @@
       if (want.has("cam")) window.fake.startCam();
       if (want.has("ghost")) window.fake.startGhost();
       if (want.has("chat")) toggleChat(true);
+
+      // "away": a third person whose camera is off. Their round picture is drawn here.
+      {
+        const c = Object.assign(document.createElement("canvas"), { width: 96, height: 96 });
+        const g = c.getContext("2d");
+        g.fillStyle = "#e8a87c";
+        g.fillRect(0, 0, 96, 96);
+        g.fillStyle = "#3b2a20";
+        g.font = "500 44px Arial, sans-serif";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText("O", 48, 51);
+        $("away-picture").src = c.toDataURL();
+        window.fake.away = (there = true) => document.body.classList.toggle("away", there);
+        // Zoe leaves the call: her tile goes, as it would in Meet.
+        window.fake.alone = () => {
+          stop("cam");
+          $("zoe").style.display = "none";
+        };
+        if (want.has("away")) window.fake.away();
+      }
     </script>
   </body>
 </html>

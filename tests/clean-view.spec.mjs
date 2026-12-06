@@ -396,6 +396,111 @@ test.describe("keeping chat on screen", () => {
   });
 });
 
+test.describe("keeping the people in the call on screen", () => {
+  const people = (page) => view(page).then((v) => v.people);
+
+  test("V shows the other people as bubbles over the screen, and hides them again", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    await expect.poll(() => view(meet).then((x) => x.stage.right)).toBe(PANEL.left); // chat has opened beside the screen
+    expect(await people(meet)).toEqual([]); // off to begin with
+    const shareId = await fake(meet, "id", "share");
+    const camId = await fake(meet, "id", "cam");
+
+    await meet.keyboard.press("v");
+    let v = await view(meet);
+    expect(v.toast).toBe("People stay on screen");
+    expect(v.peopleOn).toBe(true);
+    expect(v.people).toEqual([{ name: "Zoe", stream: camId, picture: false, text: "" }]);
+    expect(v.streamId).toBe(shareId); // the main picture is still the shared screen
+    expect(await meet.evaluate(() => window.keys)).not.toContain("v"); // clean view took the key
+
+    // A bubble is a small circle at the top right, on the screen and off the chat.
+    const box = await meet.evaluate(() => {
+      const b = document.getElementById("meet-clean-view").shadowRoot.querySelector(".person").getBoundingClientRect();
+      return { width: b.width, height: b.height, right: b.right, top: b.top };
+    });
+    expect(box.width).toBe(box.height);
+    expect(box.width).toBeGreaterThanOrEqual(72);
+    expect(box.right).toBeLessThanOrEqual(PANEL.left);
+    expect(box.top).toBeLessThan(40);
+
+    await meet.keyboard.press("v");
+    v = await view(meet);
+    expect(v.toast).toBe("People hidden");
+    expect(v.people).toEqual([]);
+  });
+
+  test("someone with the camera off shows as their picture, or the first letter of their name", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&away");
+    await turnOn(page, worker);
+    await page.keyboard.press("v");
+    const camId = await fake(page, "id", "cam");
+    await expect
+      .poll(() => people(page))
+      .toEqual([
+        { name: "Zoe", stream: camId, picture: false, text: "" },
+        { name: "Omar", stream: null, picture: true, text: "" },
+      ]);
+
+    await fake(page, "stopCam"); // Zoe turns her camera off: no picture of her, so her initial
+    await expect.poll(() => people(page).then((list) => list.find((p) => p.name === "Zoe"))).toEqual({ name: "Zoe", stream: null, picture: false, text: "Z" });
+    await fake(page, "startCam"); // ...and on again
+    await expect.poll(() => people(page).then((list) => list.filter((p) => p.name === "Zoe"))).toEqual([{ name: "Zoe", stream: await fake(page, "id", "cam"), picture: false, text: "" }]);
+  });
+
+  test("the bubbles follow who is there, and it says when there is nobody", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    await meet.keyboard.press("v");
+    await expect.poll(() => people(meet).then((list) => list.length)).toBe(1);
+
+    await fake(meet, "alone"); // Zoe leaves the call
+    await expect.poll(() => people(meet)).toEqual([]);
+    await meet.keyboard.press("v");
+    await meet.keyboard.press("v");
+    expect((await view(meet)).toast).toBe("Nobody else to show yet");
+  });
+
+  test("the picture in the middle is never repeated as a bubble", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    await meet.keyboard.press("v");
+    const shareId = await fake(meet, "id", "share");
+    const camId = await fake(meet, "id", "cam");
+    await meet.keyboard.press("n"); // Zoe's camera becomes the main picture
+    await expect.poll(() => streamId(meet)).toBe(camId);
+    await expect.poll(() => people(meet).then((list) => list.map((p) => p.stream))).toEqual([shareId]);
+  });
+
+  test("a large call shows a few bubbles and counts the rest", async ({ meet, worker }) => {
+    await meet.evaluate(() => {
+      for (const name of ["Ali", "Bea", "Cy", "Dee", "Eli", "Fay"]) {
+        const tile = document.createElement("div");
+        tile.setAttribute("data-participant-id", "spaces/fake/devices/" + name);
+        tile.style.cssText = "position:absolute;left:0;top:400px;width:120px;height:68px";
+        const label = document.createElement("span");
+        label.className = "notranslate";
+        label.textContent = name;
+        tile.append(label);
+        document.body.append(tile);
+      }
+    });
+    await turnOn(meet, worker);
+    await meet.keyboard.press("v");
+    const list = await people(meet);
+    expect(list.map((p) => p.name)).toEqual(["Zoe", "Ali", "Bea", "Cy", "3 more in the call"]);
+    expect(list[4].text).toBe("+3"); // seven people: four bubbles, and three more counted
+  });
+
+  test("the people choice is remembered", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    await meet.keyboard.press("v");
+    await meet.reload();
+    await turnOn(meet, worker);
+    await expect.poll(() => view(meet).then((v) => v.peopleOn)).toBe(true);
+    await expect.poll(() => people(meet).then((list) => list.length)).toBe(1);
+  });
+});
+
 test.describe("keeping the call buttons on screen", () => {
   test("B shows Meet's button row, and the buttons work", async ({ meet, worker }) => {
     await turnOn(meet, worker);
@@ -528,6 +633,40 @@ test.describe("picture controls", () => {
     await expect.poll(() => view(meet).then((v) => v.awake)).toBe(true);
   });
 
+  test("the control bar is easy to see and fits a small window", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    await meet.mouse.move(600, 300);
+    const measure = () =>
+      meet.evaluate(() => {
+        const root = document.getElementById("meet-clean-view").shadowRoot;
+        const box = (node) => node.getBoundingClientRect();
+        const stage = box(root.querySelector(".stage"));
+        const dock = box(root.querySelector(".dock"));
+        const button = root.querySelector('[data-action="chat"]');
+        return {
+          button: box(button).width,
+          icon: box(button.querySelector("svg")).width,
+          colour: getComputedStyle(button.nextElementSibling).color, // a button that is not switched on
+          inside: dock.left >= stage.left && dock.right <= stage.right,
+          backText: box(root.querySelector(".back-text")).width > 0,
+        };
+      });
+    let m = await measure();
+    expect(m.button).toBeGreaterThanOrEqual(48);
+    expect(m.icon).toBeGreaterThanOrEqual(24);
+    expect(m.colour).toBe("rgb(255, 255, 255)");
+    expect(m.inside).toBe(true);
+    expect(m.backText).toBe(true);
+
+    await meet.setViewportSize({ width: 560, height: 480 }); // small: the bar shrinks to fit
+    await meet.mouse.move(200, 200);
+    await expect.poll(() => measure().then((x) => x.inside)).toBe(true);
+    m = await measure();
+    expect(m.backText).toBe(false); // the arrow says it alone
+    await meet.getByRole("button", { name: "Leave clean view" }).click();
+    await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
+  });
+
   test("the dock buttons do the same as the keys", async ({ meet, worker }) => {
     await turnOn(meet, worker);
     await meet.mouse.move(600, 300);
@@ -541,6 +680,10 @@ test.describe("picture controls", () => {
     await expect.poll(() => view(meet).then((v) => v.stage.bottom)).toBe(720);
     await meet.getByRole("button", { name: "Hide chat" }).click();
     expect((await view(meet)).chatOn).toBe(false);
+    await meet.getByRole("button", { name: "Show people" }).click();
+    expect((await view(meet)).people.length).toBe(1);
+    await meet.getByRole("button", { name: "Hide people" }).click();
+    expect((await view(meet)).people.length).toBe(0);
   });
 
   test("P pops the screen out, or says clearly that it cannot", async ({ meet, worker }) => {
@@ -603,6 +746,7 @@ test.describe("the menu on the toolbar icon", () => {
     await expect(sw(popup, "Clean view")).toHaveAttribute("aria-checked", "false");
     await expect(popup.getByText("Will show the screen and chat")).toBeVisible();
     await expect(sw(popup, "Chat")).toHaveAttribute("aria-checked", "true"); // on by default
+    await expect(sw(popup, "People")).toHaveAttribute("aria-checked", "false");
     await expect(sw(popup, "Call buttons")).toHaveAttribute("aria-checked", "false");
     await expect(sw(popup, "Full screen")).toHaveAttribute("aria-checked", "false");
     await expect(sw(popup, "Fill the screen")).toHaveAttribute("aria-checked", "false");
@@ -652,6 +796,10 @@ test.describe("the menu on the toolbar icon", () => {
     await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(1280);
     await sw(popup, "Fill the screen").click();
     await expect.poll(() => view(meet).then((v) => v.objectFit)).toBe("cover");
+    await sw(popup, "People").click();
+    await expect.poll(() => view(meet).then((v) => v.people.length)).toBe(1);
+    await expect(popup.getByText("Showing the screen, people and call buttons")).toBeVisible();
+    await expect(sw(popup, "People")).toHaveAttribute("aria-checked", "true");
 
     await expect(sw(popup, "Call buttons")).toHaveAttribute("aria-checked", "true");
     await expect(sw(popup, "Chat")).toHaveAttribute("aria-checked", "false");
