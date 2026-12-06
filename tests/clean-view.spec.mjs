@@ -594,6 +594,8 @@ test.describe("picture controls", () => {
 
 test.describe("the menu on the toolbar icon", () => {
   const sw = (popup, name) => popup.getByRole("switch", { name, exact: true });
+  // How tall the menu is. The test opens it in a tab, which is taller than the menu itself.
+  const menuHeight = (popup) => popup.evaluate(() => Math.ceil(document.querySelector("main:not([hidden])").getBoundingClientRect().height));
 
   test("on a Meet tab it shows switches, and the main one turns clean view on and off", async ({ browserKit, extensionId, meet, worker }) => {
     const popup = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
@@ -619,16 +621,15 @@ test.describe("the menu on the toolbar icon", () => {
   });
 
   test("the menu fits Chrome's popup without scrolling", async ({ browserKit, extensionId, meet, worker }) => {
-    const height = (popup) => popup.evaluate(() => document.documentElement.scrollHeight);
     const controls = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
-    expect(await height(controls)).toBeLessThanOrEqual(600); // Chrome's limit for a popup
+    expect(await menuHeight(controls)).toBeLessThanOrEqual(600); // Chrome's limit for a popup
     await controls.close();
 
     const movie = await browserKit.context.newPage();
     await movie.goto(OTHER_URL);
     const share = await openPopup(browserKit.context, extensionId, await otherTabId(worker));
     await expect(share.getByRole("heading", { name: "Share this tab, no bar." })).toBeVisible();
-    expect(await height(share)).toBeLessThanOrEqual(600);
+    expect(await menuHeight(share)).toBeLessThanOrEqual(600);
   });
 
   test("on Meet's front page, before a call, it says to join one first", async ({ browserKit, extensionId, worker }) => {
@@ -700,7 +701,7 @@ test.describe("the menu on the toolbar icon", () => {
     await expect(popup.getByRole("heading", { name: "Lights down, screen up." })).toBeVisible();
     await expect(popup.getByText("Join a Google Meet call.")).toBeVisible();
     await expect(popup.getByText("Press Turn on clean view.")).toBeVisible();
-    expect(await popup.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(600);
+    expect(await menuHeight(popup)).toBeLessThanOrEqual(600);
 
     // Record what the buttons would open instead of really opening it.
     await popup.evaluate(() => {
