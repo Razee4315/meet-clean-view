@@ -415,9 +415,11 @@ test.describe("keeping the people in the call on screen", () => {
     expect(await meet.evaluate(() => window.keys)).not.toContain("v"); // clean view took the key
 
     // A bubble is a small circle at the top right, clear of the chat.
-    const [box] = v.bubbles;
-    expect(box.right - box.left).toBe(box.bottom - box.top);
-    expect(box.right - box.left).toBeGreaterThanOrEqual(36);
+    // It grows into place, so wait for it to reach its size before measuring.
+    const bubbleWidth = () => view(meet).then((x) => Math.round(x.bubbles[0].right - x.bubbles[0].left));
+    await expect.poll(bubbleWidth).toBeGreaterThanOrEqual(36);
+    const [box] = (await view(meet)).bubbles;
+    expect(Math.round(box.right - box.left)).toBe(Math.round(box.bottom - box.top));
     expect(box.right - box.left).toBeLessThanOrEqual(56);
     expect(box.right).toBeLessThanOrEqual(PANEL.left);
     expect(box.top).toBeLessThan(40);
