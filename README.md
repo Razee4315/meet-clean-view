@@ -47,7 +47,7 @@ After changing or updating any file in `extension`, press the reload arrow on th
 Click the **Clean View** icon while you are on your Meet call:
 
 <p align="center">
-  <img src="docs/readme/menu.webp" width="360" alt="The menu: a large main switch at the top, a small picture of the window showing what will be on screen, and four tiles for chat, call buttons, full screen and fill" />
+  <img src="docs/readme/menu.webp" width="360" alt="The menu: a large main switch at the top, a small picture of the window showing what will be on screen, and five tiles for chat, people, call buttons, full screen and fill" />
 </p>
 
 Press **Turn on clean view**. The small picture shows what each choice does before you make it, and the line under it says what is on screen.
@@ -56,6 +56,7 @@ Press **Turn on clean view**. The small picture shows what each choice does befo
 | --- | --- |
 | **Turn on clean view** | Turns the whole thing on or off. Same as `Alt+Shift+H`. |
 | **Chat** | Keeps Meet's chat panel on screen, beside the shared screen. It is the real chat, so you read, type and scroll as usual. Clean view opens Meet's chat for you. If you close the chat in Meet, this switches off with it. |
+| **People** | Shows the other people in the call as small round pictures at the top right of the screen: their camera when it is on, their picture or the first letter of their name when it is off. |
 | **Call buttons** | Keeps Meet's row of buttons (mic, camera, leave) along the bottom. |
 | **Full screen** | Puts the whole browser window in full screen: no tabs, no address bar. |
 | **Fill the screen** | Crops the edges of the picture instead of leaving black bars. |
@@ -63,7 +64,7 @@ Press **Turn on clean view**. The small picture shows what each choice does befo
 Your choices are remembered. With everything on it looks like this:
 
 <p align="center">
-  <img src="docs/readme/clean-view-all.webp" width="880" alt="The shared screen with chat on the right and Meet's buttons along the bottom" />
+  <img src="docs/readme/clean-view-all.webp" width="880" alt="The shared screen with a round picture of the other person at its top right, chat on the right and Meet's buttons along the bottom" />
 </p>
 
 ### Keys while clean view is on
@@ -72,6 +73,7 @@ Your choices are remembered. With everything on it looks like this:
 | --- | --- |
 | `F` or double-click | Full screen |
 | `C` | Show or hide chat |
+| `V` | Show or hide the people in the call |
 | `B` | Show or hide the call buttons |
 | `Z` | Fill the screen, or fit the whole picture |
 | `N` | Next video (only when there is more than one) |
@@ -127,7 +129,7 @@ Things to know about this way of sharing:
 
 <img src="docs/readme/spot-tested.webp" align="right" width="24%" alt="" />
 
-The automated tests load the real extension into Chromium and open a stand-in Meet page served at `https://meet.google.com/`. They cover turning clean view on and off, following the shared screen, chat and call buttons showing through and working, typing and scrolling in chat, every key and control, the menu, the guide, and bar-free sharing end to end. One test measures the page height to confirm that normal sharing adds Chrome's bar and keeps it in full screen, and that sharing through the extension adds none. GitHub runs them on every push.
+The automated tests load the real extension into Chromium and open a stand-in Meet page served at `https://meet.google.com/`. They cover turning clean view on and off, following the shared screen, chat and call buttons showing through and working, typing and scrolling in chat, the people bubbles, every key and control, the menu, the guide, and bar-free sharing end to end. One test measures the page height to confirm that normal sharing adds Chrome's bar and keeps it in full screen, and that sharing through the extension adds none. GitHub runs them on every push.
 
 <br clear="right" />
 
@@ -135,6 +137,7 @@ They do **not** join a real Google Meet call, because that needs a signed-in Goo
 
 - Finding Meet's chat panel and button row. Clean view looks for their shape (a tall panel on the right with a text field; a wide row at the bottom with the hang-up button) because Meet's internal names change. If the row is not found, a strip of fixed height is kept instead.
 - Opening Meet's chat. Clean view clicks Meet's chat button, which it finds by its English label ("Chat with everyone") or, in other languages, by its icon. If it finds neither, it tells you to open the chat with `Ctrl+Alt+C`.
+- People with the camera off. Clean view finds them by the mark Meet puts on each person's tile (`data-participant-id`) and takes the picture and name from inside it. If Meet's page is built differently, only people with the camera on show.
 - Meet accepting a tab handed over by the extension when you click **Share screen**.
 - Starting the share automatically, which only works when Meet's button is labelled "Share screen" or "Present now" (English).
 

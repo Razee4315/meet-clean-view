@@ -16,7 +16,7 @@
   const master = $("#d-on");
   const tiles = $$(".tile[data-key]");
   const caption = $("#d-caption");
-  const choice = { on: false, chat: false, bar: false, full: false, fill: false };
+  const choice = { on: false, chat: false, people: false, bar: false, full: false, fill: false };
 
   // Sizes are in hundredths of the window's width, the same unit the CSS uses.
   const WIDTH = 100;
@@ -48,6 +48,7 @@
     set("--k", zoom);
     demo.toggleAttribute("data-on", choice.on);
     demo.toggleAttribute("data-chat", choice.chat);
+    demo.toggleAttribute("data-people", choice.on && choice.people);
     demo.toggleAttribute("data-full", full);
 
     master.setAttribute("aria-checked", String(choice.on));
@@ -55,8 +56,8 @@
 
     $("#d-on-label").textContent = choice.on ? "Clean View is on" : "Turn on Clean View";
     $("#d-panel").toggleAttribute("data-off", !choice.on);
-    const kept = [choice.chat && "chat", choice.bar && "call buttons"].filter(Boolean);
-    const list = kept.length === 2 ? "the screen, chat and call buttons" : kept.length ? `the screen and ${kept[0]}` : "only the screen";
+    const kept = [choice.chat && "chat", choice.people && "people", choice.bar && "call buttons"].filter(Boolean);
+    const list = kept.length ? `the screen${kept.length > 1 ? ", " + kept.slice(0, -1).join(", ") : ""} and ${kept[kept.length - 1]}` : "only the screen";
     caption.textContent = choice.on ? `Showing ${list}` : "Meet as usual";
   }
 
@@ -71,7 +72,7 @@
   // The extension's own keys work here too, while this part of the page is on screen.
   let demoOnScreen = false;
   new IntersectionObserver(([entry]) => (demoOnScreen = entry.isIntersecting), { threshold: 0.35 }).observe(demo);
-  const KEYS = { c: "chat", b: "bar", f: "full", z: "fill" };
+  const KEYS = { c: "chat", v: "people", b: "bar", f: "full", z: "fill" };
   addEventListener("keydown", (event) => {
     if (!demoOnScreen || event.ctrlKey || event.metaKey || event.repeat) return;
     if (event.target.closest && event.target.closest("input, textarea, select, [contenteditable]")) return;

@@ -98,12 +98,14 @@ await page.mouse.move(640, 200);
 await page.waitForTimeout(4200);
 await save(page, "clean-view", 1760);
 
-// 5. Screen, chat and call buttons.
+// 5. Screen, chat, people and call buttons.
 await page.keyboard.press("c");
+await page.keyboard.press("v");
 await page.keyboard.press("b");
 await page.waitForTimeout(4200);
 await save(page, "clean-view-all", 1760);
 await page.keyboard.press("b");
+await page.keyboard.press("v");
 
 // 6. Waiting for a share.
 await page.evaluate(() => {
