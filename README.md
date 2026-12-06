@@ -36,6 +36,8 @@ With chat switched off, and after the control bar fades, only the screen is left
 3. Click **Load unpacked** and choose the **`extension`** folder inside this project.
 4. Click the puzzle-piece icon in the Chrome toolbar and pin **Clean View**.
 
+A short guide opens in a new tab the first time, with these steps and the keys. You can open it again from **How it works** in the menu.
+
 After changing or updating any file in `extension`, press the reload arrow on the extension's card in `chrome://extensions`, then reload your Meet tab.
 
 <br clear="right" />
@@ -45,15 +47,15 @@ After changing or updating any file in `extension`, press the reload arrow on th
 Click the **Clean View** icon while you are on your Meet call:
 
 <p align="center">
-  <img src="docs/readme/menu.webp" width="360" alt="The menu: a main switch, a small picture of the window showing what will be on screen, and four tiles for chat, call buttons, full screen and fill" />
+  <img src="docs/readme/menu.webp" width="360" alt="The menu: a large main switch at the top, a small picture of the window showing what will be on screen, and four tiles for chat, call buttons, full screen and fill" />
 </p>
 
-The small picture in the menu shows what each choice does before you make it.
+Press **Turn on clean view**. The small picture shows what each choice does before you make it, and the line under it says what is on screen.
 
 | Switch | What it does |
 | --- | --- |
-| **Clean view** | Turns the whole thing on or off. Same as `Alt+Shift+H`. |
-| **Chat** | Keeps Meet's chat panel on screen, beside the shared screen. It is the real chat, so you read and type as usual. Open the chat in Meet first (`Ctrl+Alt+C`); clean view also tries to open it for you. |
+| **Turn on clean view** | Turns the whole thing on or off. Same as `Alt+Shift+H`. |
+| **Chat** | Keeps Meet's chat panel on screen, beside the shared screen. It is the real chat, so you read, type and scroll as usual. Clean view opens Meet's chat for you. If you close the chat in Meet, this switches off with it. |
 | **Call buttons** | Keeps Meet's row of buttons (mic, camera, leave) along the bottom. |
 | **Full screen** | Puts the whole browser window in full screen: no tabs, no address bar. |
 | **Fill the screen** | Crops the edges of the picture instead of leaving black bars. |
@@ -76,7 +78,7 @@ Your choices are remembered. With everything on it looks like this:
 | `P` | Pop the screen out into a small floating window |
 | `Esc` | Back to Meet |
 
-Move the mouse over the screen to bring back the control bar, which has a button for each of these. It fades again once the mouse is still. While you are typing in the chat, letters go to the chat and not to these shortcuts. Meet's own shortcuts still work, for example `Ctrl+D` to mute.
+Move the mouse over the screen to bring back the control bar, which has a button for each of these. It fades again once the mouse is still, and stays up while nothing is being shared. The first few times you turn clean view on, a line at the top reminds you of this and of `Esc`. While you are typing in the chat, letters go to the chat and not to these shortcuts. Meet's own shortcuts still work, for example `Ctrl+D` to mute.
 
 <br />
 
@@ -116,7 +118,7 @@ Things to know about this way of sharing:
   <p align="center"><img src="docs/readme/waiting.webp" width="560" alt="A dark screen that says: Waiting for a screen share" /></p>
 
 - **Sharpness.** Meet sends a sharper picture to large tiles than to small ones. For the best picture, keep the shared screen as the main tile in Meet (pin it) before turning clean view on.
-- **Nothing in Meet is changed.** Clean view is a layer on top of the page with holes cut in it for the parts you keep. Other people in the call see no difference.
+- **Nothing in Meet is changed.** Clean view is a black cover laid over the page, around the parts you keep. The one thing it does in Meet is open the chat for you when chat is switched on. Other people in the call see no difference.
 - **Privacy.** The extension only runs on `meet.google.com`. It sends nothing anywhere. It stores only your menu choices, on your own computer.
 
 <br />
@@ -125,13 +127,14 @@ Things to know about this way of sharing:
 
 <img src="docs/readme/spot-tested.webp" align="right" width="24%" alt="" />
 
-The automated tests load the real extension into Chromium and open a stand-in Meet page served at `https://meet.google.com/`. They cover turning clean view on and off, following the shared screen, chat and call buttons showing through and working, typing in chat, every key and control, the menu, and bar-free sharing end to end. One test measures the page height to confirm that normal sharing adds Chrome's bar and keeps it in full screen, and that sharing through the extension adds none. GitHub runs them on every push.
+The automated tests load the real extension into Chromium and open a stand-in Meet page served at `https://meet.google.com/`. They cover turning clean view on and off, following the shared screen, chat and call buttons showing through and working, typing and scrolling in chat, every key and control, the menu, the guide, and bar-free sharing end to end. One test measures the page height to confirm that normal sharing adds Chrome's bar and keeps it in full screen, and that sharing through the extension adds none. GitHub runs them on every push.
 
 <br clear="right" />
 
 They do **not** join a real Google Meet call, because that needs a signed-in Google account and a second person. These parts depend on the real Meet page and are the ones to check in a real call:
 
 - Finding Meet's chat panel and button row. Clean view looks for their shape (a tall panel on the right with a text field; a wide row at the bottom with the hang-up button) because Meet's internal names change. If the row is not found, a strip of fixed height is kept instead.
+- Opening Meet's chat. Clean view clicks Meet's chat button, which it finds by its English label ("Chat with everyone") or, in other languages, by its icon. If it finds neither, it tells you to open the chat with `Ctrl+Alt+C`.
 - Meet accepting a tab handed over by the extension when you click **Share screen**.
 - Starting the share automatically, which only works when Meet's button is labelled "Share screen" or "Present now" (English).
 
@@ -141,9 +144,10 @@ They do **not** join a real Google Meet call, because that needs a signed-in Goo
 extension/        the extension itself (this is the folder you load in Chrome)
   manifest.json
   background.js   toolbar icon, shortcut, full screen, passing a captured tab to Meet
-  content.js      clean view, its controls, and the holes for chat and call buttons
+  content.js      clean view, its controls, and the space left for chat and call buttons
   hook.js         runs inside the Meet page: gives Meet the captured tab when it asks for a screen
   popup/          the menu
+  welcome/        the guide that opens after installing
   icons/  fonts/
 tests/            automated tests and the fake Meet page they run against
 scripts/          icon and screenshot generators
@@ -151,7 +155,9 @@ docs/readme/      README pictures
 site/             the website (one page, plain HTML, CSS and JavaScript)
 ```
 
-`content.js` puts a full-window black layer over the Meet page and plays a muted copy of the shared screen's video stream in it; Meet keeps playing the sound. The layer lives in its own shadow DOM so Meet's styles and the extension's cannot affect each other.
+`content.js` covers the Meet page in black and plays a muted copy of the shared screen's video stream on top; Meet keeps playing the sound. It all lives in its own shadow DOM so Meet's styles and the extension's cannot affect each other.
+
+The black is made of separate pieces placed around the chat and the call buttons, not one layer with holes cut in it. Chrome decides what a mouse wheel scrolls from the outlines of layers and ignores such holes, so with one layer the chat could be clicked and typed in but not scrolled.
 
 ## Tests
 

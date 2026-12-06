@@ -86,7 +86,7 @@ await menu.close();
 
 // 3. Clean view with chat beside the screen, controls visible, one tooltip open.
 await page.bringToFront();
-await page.waitForTimeout(700);
+await page.waitForTimeout(3600); // let the first-time tip at the top fade
 await page.mouse.move(450, 300);
 await page.getByRole("button", { name: "Hide chat" }).hover();
 await page.waitForTimeout(500);
