@@ -27,6 +27,7 @@
   const CORNER = 16; // how round the corners of the space left for the chat are
   const INTRO_TIMES = 3; // how many times the "how to get back" tip is shown
   const MAX_PEOPLE = 5; // bubbles shown at once; the rest become a "+2"
+  const FACE_GAP = 10; // space around the bubbles
 
   const EVENT_ID = "clean-view:share-id";
   const EVENT_STATE = "clean-view:share-state";
@@ -101,11 +102,13 @@
     }
     .stage.awake { cursor: default; }
 
+    /* --room-top and --room-right: space kept free of the picture for the people bubbles. */
     .screen {
       position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
+      top: var(--room-top, 0px);
+      left: 0;
+      width: calc(100% - var(--room-right, 0px));
+      height: calc(100% - var(--room-top, 0px));
       object-fit: contain;
       background: #000;
       animation: part 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both;
@@ -148,17 +151,19 @@
       color: var(--muted);
     }
 
-    /* The other people in the call: round bubbles down the right-hand side. */
+    /* The other people in the call: small round bubbles beside the picture, never
+       on it. They sit in the black above it or to its right; where there is
+       none, the picture gives up a thin strip (see seatPeople). */
     .faces {
-      --size: clamp(72px, 13vh, 132px);
       position: absolute;
-      top: 18px;
-      right: 18px;
+      top: ${FACE_GAP}px;
+      right: ${FACE_GAP}px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 8px;
       pointer-events: none;
     }
+    .faces.row { flex-direction: row-reverse; }
     .faces[hidden] { display: none; }
     .person {
       position: relative;
@@ -169,8 +174,8 @@
       overflow: hidden;
       border-radius: 50%;
       background: #24262b;
-      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28), 0 10px 28px rgba(0, 0, 0, 0.5);
-      font-size: calc(var(--size) * 0.36);
+      box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.3);
+      font-size: calc(var(--size) * 0.4);
       font-weight: 600;
       color: var(--text);
       animation: pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
@@ -184,7 +189,7 @@
     }
     .person[hidden] { display: none; }
     .person.mirrored video { transform: scaleX(-1); }
-    .person.more { background: rgba(16, 17, 21, 0.86); font-size: calc(var(--size) * 0.28); }
+    .person.more { font-size: calc(var(--size) * 0.34); }
 
     /* Short messages at the top. */
     .toast {
@@ -651,6 +656,43 @@
     return people;
   }
 
+  // Where the bubbles go so that they never cover the picture. If the black
+  // above the picture or to its right is already deep enough, they go there
+  // and the picture stays where it is. Otherwise the picture gives up a strip
+  // along the top or the right, whichever leaves it larger.
+  function seatPeople() {
+    if (!ui) return;
+    const size = Math.round(Math.min(56, Math.max(36, window.innerHeight * 0.06)));
+    const strip = size + 2 * FACE_GAP;
+    const stage = ui.stage.getBoundingClientRect();
+    const w = ui.video.videoWidth;
+    const h = ui.video.videoHeight;
+    let row = false;
+    let roomTop = 0;
+    let roomRight = 0;
+
+    if (ui.peopleCount && w && h && ui.video.srcObject) {
+      // How much of the window the picture covers when given this much room.
+      const shown = (W, H) => (W <= 0 || H <= 0 ? 0 : settings.fill ? W * H : Math.min(W, (H * w) / h) * Math.min(H, (W * h) / w));
+      const whole = shown(stage.width, stage.height);
+      const same = (a) => Math.abs(a - whole) < 1;
+      if (same(shown(stage.width, stage.height - 2 * strip))) row = true; // black above already
+      else if (same(shown(stage.width - 2 * strip, stage.height))) row = false; // black to the right already
+      else if (shown(stage.width, stage.height - strip) > shown(stage.width - strip, stage.height)) {
+        row = true;
+        roomTop = strip;
+      } else roomRight = strip;
+    }
+
+    const key = [size, row, roomTop, roomRight].join("|");
+    if (key === ui.seat) return;
+    ui.seat = key;
+    ui.faces.style.setProperty("--size", size + "px");
+    ui.faces.classList.toggle("row", row);
+    ui.stage.style.setProperty("--room-top", roomTop + "px");
+    ui.stage.style.setProperty("--room-right", roomRight + "px");
+  }
+
   // Bring the bubbles in line with who is there now. A bubble keeps its place
   // once made, so the row does not shuffle while people come and go.
   function showPeople(list) {
@@ -709,6 +751,7 @@
     ui.more.setAttribute("aria-label", `${extra} more in the call`);
     ui.faces.hidden = !people.length;
     ui.peopleCount = people.length;
+    seatPeople();
 
     // Switched on with nobody found: leave a note of what the page holds (counts
     // only, nothing about anyone) in the browser's console, once, to work from.
@@ -885,6 +928,7 @@
       node.style.right = right + "px";
       node.style.bottom = bottom + "px";
     }
+    setTimeout(seatPeople, 260); // once the stage has glided to its new size
 
     const [above, below, beside] = ui.curtains;
     if (!chat) {
@@ -1153,7 +1197,7 @@
 
     return {
       host, root, frame, cover, curtains, corners, stage, video, toast: toastBox, dock, chat, controls, people, fit, next, pip, fullscreen,
-      faces, more, persons: new Map(), peopleCount: 0, // the bubbles for the other people in the call
+      faces, more, persons: new Map(), peopleCount: 0, seat: "", // the bubbles for the other people in the call
       chatShown: false, // Meet's chat is on screen right now
       panelOpen: null, // Meet's side panel was open at the last look (null: not looked yet)
       panelMissed: 0,

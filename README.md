@@ -56,7 +56,7 @@ Press **Turn on clean view**. The small picture shows what each choice does befo
 | --- | --- |
 | **Turn on clean view** | Turns the whole thing on or off. Same as `Alt+Shift+H`. |
 | **Chat** | Keeps Meet's chat panel on screen, beside the shared screen. It is the real chat, so you read, type and scroll as usual. Clean view opens Meet's chat for you. If you close the chat in Meet, this switches off with it. |
-| **People** | Shows the other people in the call as small round pictures at the top right of the screen: their camera when it is on, their picture or the first letter of their name when it is off. |
+| **People** | Shows the other people in the call as small round pictures beside the shared screen, never on top of it: their camera when it is on, their picture or the first letter of their name when it is off. They sit in the black above the picture or to its right; when there is none, the picture gives up a thin strip. |
 | **Call buttons** | Keeps Meet's row of buttons (mic, camera, leave) along the bottom. |
 | **Full screen** | Puts the whole browser window in full screen: no tabs, no address bar. |
 | **Fill the screen** | Crops the edges of the picture instead of leaving black bars. |
@@ -64,7 +64,7 @@ Press **Turn on clean view**. The small picture shows what each choice does befo
 Your choices are remembered. With everything on it looks like this:
 
 <p align="center">
-  <img src="docs/readme/clean-view-all.webp" width="880" alt="The shared screen with a round picture of the other person at its top right, chat on the right and Meet's buttons along the bottom" />
+  <img src="docs/readme/clean-view-all.webp" width="880" alt="The shared screen with a small round picture of the other person above it, chat on the right and Meet's buttons along the bottom" />
 </p>
 
 ### Keys while clean view is on

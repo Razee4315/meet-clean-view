@@ -277,16 +277,24 @@ kbd {
 
 .pv-people i {
   left: 0;
-  width: 17px;
-  height: 17px;
+  top: 0;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  background: #6f7078;
-  box-shadow: 0 0 0 1.5px #fff;
+  background: #8a8b93;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7);
+  transition: left 0.3s var(--ease), top 0.3s var(--ease);
 }
 
+/* The second bubble: under the first, or beside it when they sit in a row. */
 .pv-people i:nth-child(2) {
-  top: 21px;
-  background: #4b4c53;
+  top: 13px;
+  background: #5d5e66;
+}
+
+.pv-people.row i:nth-child(2) {
+  top: 0;
+  left: -13px;
 }
 
 /* Meet's chat, when it is kept. */

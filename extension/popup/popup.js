@@ -67,10 +67,25 @@ function drawPreview(state, chatMissing) {
   if (on) {
     const w = width - (settings.chat ? PREVIEW.chat : 0);
     const h = height - (settings.controls ? PREVIEW.bar : 0);
-    const fitW = Math.min(w, (h * 16) / 9);
-    screen = settings.fill ? { x: 0, y: 0, w, h } : { x: (w - fitW) / 2, y: (h - (fitW * 9) / 16) / 2, w: fitW, h: (fitW * 9) / 16 };
+    // The people bubbles sit beside the picture, never on it: the same rule as in clean view.
+    const STRIP = 16;
+    const shown = (W, H) => (settings.fill ? W * H : Math.min(W, (H * 16) / 9) * Math.min(H, (W * 9) / 16));
+    let row = false;
+    let top = 0;
+    let right = 0;
+    if (settings.people) {
+      const same = (a) => Math.abs(a - shown(w, h)) < 1;
+      if (same(shown(w, h - 2 * STRIP))) row = true;
+      else if (same(shown(w - 2 * STRIP, h))) row = false;
+      else if (shown(w, h - STRIP) > shown(w - STRIP, h)) [row, top] = [true, STRIP];
+      else right = STRIP;
+    }
+    const [aw, ah] = [w - right, h - top];
+    const fitW = Math.min(aw, (ah * 16) / 9);
+    screen = settings.fill ? { x: 0, y: top, w: aw, h: ah } : { x: (aw - fitW) / 2, y: top + (ah - (fitW * 9) / 16) / 2, w: fitW, h: (fitW * 9) / 16 };
     place($("pv-chat"), { x: w + 4, y: 4, w: PREVIEW.chat - 8, h: h - 8 });
-    place($("pv-people"), { x: w - 24, y: 7, w: 17, h: 38 });
+    place($("pv-people"), { x: w - 13, y: 3, w: 10, h: 10 });
+    $("pv-people").classList.toggle("row", row);
   }
   place($("pv-screen"), screen);
 }

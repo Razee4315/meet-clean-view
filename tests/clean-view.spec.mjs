@@ -414,13 +414,11 @@ test.describe("keeping the people in the call on screen", () => {
     expect(v.streamId).toBe(shareId); // the main picture is still the shared screen
     expect(await meet.evaluate(() => window.keys)).not.toContain("v"); // clean view took the key
 
-    // A bubble is a small circle at the top right, on the screen and off the chat.
-    const box = await meet.evaluate(() => {
-      const b = document.getElementById("meet-clean-view").shadowRoot.querySelector(".person").getBoundingClientRect();
-      return { width: b.width, height: b.height, right: b.right, top: b.top };
-    });
-    expect(box.width).toBe(box.height);
-    expect(box.width).toBeGreaterThanOrEqual(72);
+    // A bubble is a small circle at the top right, clear of the chat.
+    const [box] = v.bubbles;
+    expect(box.right - box.left).toBe(box.bottom - box.top);
+    expect(box.right - box.left).toBeGreaterThanOrEqual(36);
+    expect(box.right - box.left).toBeLessThanOrEqual(56);
     expect(box.right).toBeLessThanOrEqual(PANEL.left);
     expect(box.top).toBeLessThan(40);
 
@@ -447,6 +445,44 @@ test.describe("keeping the people in the call on screen", () => {
     await expect.poll(() => people(page).then((list) => list.find((p) => p.name === "Zoe"))).toEqual({ name: "Zoe", stream: null, picture: false, text: "Z" });
     await fake(page, "startCam"); // ...and on again
     await expect.poll(() => people(page).then((list) => list.filter((p) => p.name === "Zoe"))).toEqual([{ name: "Zoe", stream: await fake(page, "id", "cam"), picture: false, text: "" }]);
+  });
+
+  test("the bubbles never cover the picture", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&away");
+    await turnOn(page, worker);
+    await page.keyboard.press("v");
+    // Settled: two bubbles, and none of them over any part of the picture.
+    const clear = async () => {
+      const v = await view(page);
+      const apart = (a, b) => a.right <= b.left + 0.5 || a.left >= b.right - 0.5 || a.bottom <= b.top + 0.5 || a.top >= b.bottom - 0.5;
+      return v.bubbles.length === 2 && v.bubbles.every((b) => apart(b, v.picture));
+    };
+    const pictureWidth = () => view(page).then((v) => Math.round(v.picture.right - v.picture.left));
+
+    // Chat open: the picture has black above it, so the bubbles sit there and it keeps its full width.
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+    await expect.poll(clear).toBe(true);
+    expect(await pictureWidth()).toBe(PANEL.left);
+
+    // Chat hidden: the picture fits the window exactly, so it gives up a thin strip.
+    await page.keyboard.press("c");
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(1280);
+    await expect.poll(clear).toBe(true);
+    const narrowed = await pictureWidth();
+    expect(narrowed).toBeLessThan(1280);
+    expect(narrowed).toBeGreaterThan(1280 - 90); // a strip, not a column
+
+    await page.keyboard.press("z"); // filling the screen
+    await expect.poll(clear).toBe(true);
+    await page.keyboard.press("b"); // with Meet's buttons kept as well
+    await expect.poll(() => view(page).then((v) => v.stage.bottom)).toBe(BAR_TOP);
+    await expect.poll(clear).toBe(true);
+
+    await page.keyboard.press("v"); // people off: the picture takes the strip back
+    await page.keyboard.press("z");
+    await page.keyboard.press("b");
+    await expect.poll(pictureWidth).toBe(1280);
   });
 
   // What a bubble shows, in a word: "Zoe:video", "Omar:picture", "Zoe:Z".

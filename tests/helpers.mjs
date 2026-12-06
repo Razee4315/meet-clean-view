@@ -172,6 +172,20 @@ export function view(page) {
       chatOn: pressed("chat"),
       controlsOn: pressed("controls"),
       peopleOn: pressed("people"),
+      // Where the picture itself is drawn (inside its black bars), and where each bubble is.
+      picture: (() => {
+        const b = video.getBoundingClientRect();
+        if (!video.videoWidth || getComputedStyle(video).objectFit === "cover") return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+        const w = Math.min(b.width, (b.height * video.videoWidth) / video.videoHeight);
+        const h = (w * video.videoHeight) / video.videoWidth;
+        const left = b.left + (b.width - w) / 2;
+        const top = b.top + (b.height - h) / 2;
+        return { left, top, right: left + w, bottom: top + h };
+      })(),
+      bubbles: [...root.querySelectorAll(".faces:not([hidden]) .person:not([hidden])")].map((node) => {
+        const b = node.getBoundingClientRect();
+        return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+      }),
       // The bubbles for the other people: whose stream or picture each one shows.
       people: root.querySelector(".faces").hidden
         ? []

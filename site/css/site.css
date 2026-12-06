@@ -372,7 +372,7 @@ kbd {
   transition: left 0.8s var(--ease), top 0.8s var(--ease), right 0.8s var(--ease), bottom 0.8s var(--ease), border-radius 0.8s var(--ease), background-color 0.4s;
 }
 .demo[data-on] .stage { border-radius: 0; background: #000; }
-.demo-face { position: absolute; z-index: 1; top: calc(1.4 * var(--u)); right: calc(1.4 * var(--u)); width: calc(5.4 * var(--u)); box-shadow: 0 0 0 calc(0.22 * var(--u)) rgba(255, 255, 255, 0.85), 0 calc(0.6 * var(--u)) calc(1.6 * var(--u)) rgba(0, 0, 0, 0.45); opacity: 0; transform: scale(0.6); transition: opacity 0.4s, transform 0.6s var(--ease); }
+.demo-face { position: absolute; z-index: 1; top: calc(1.4 * var(--u)); right: calc(1.4 * var(--u)); width: calc(3.2 * var(--u)); font-size: calc(1.4 * var(--u)); box-shadow: 0 0 0 calc(0.16 * var(--u)) rgba(255, 255, 255, 0.85); opacity: 0; transform: scale(0.6); transition: opacity 0.4s, transform 0.6s var(--ease); }
 .demo[data-people] .demo-face { opacity: 1; transform: none; }
 .stage img {
   position: absolute;
