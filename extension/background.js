@@ -91,6 +91,11 @@ async function share(meetTabId, streamId) {
 
 // ---- events -------------------------------------------------------------------
 
+// Right after installing, show the short guide: pin the icon, join a call, turn it on.
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("welcome/welcome.html") }).catch(() => {});
+});
+
 chrome.commands.onCommand.addListener(async (command) => {
   if (command !== "toggle-clean-view") return;
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });

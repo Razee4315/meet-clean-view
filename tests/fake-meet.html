@@ -107,7 +107,7 @@
       <div class="side-buttons">
         <button class="plain" aria-label="Meeting details"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17z" /><path d="M12 11v5.5M12 7.8h.01" /></svg></button>
         <button class="plain" aria-label="People"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><path d="M16 11a2.6 2.6 0 0 0 0-5.2" /><path d="M17.2 14.6a4.6 4.6 0 0 1 3.3 4.4" /></svg></button>
-        <button class="plain" id="chat-button" aria-label="Chat with everyone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7.5L8 19.2V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /></svg></button>
+        <button class="plain" id="chat-button" aria-label="Chat with everyone" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7.5L8 19.2V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" /></svg><i>chat</i></button>
         <button class="plain" aria-label="Activities"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4l3.5 6H4z" /><path d="M14 4.5h6v6h-6z" /><path d="M7.5 14a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" /><path d="M17 13.6l3.4 3.4-3.4 3.4-3.4-3.4z" /></svg></button>
       </div>
     </div>
@@ -126,10 +126,19 @@
       $("mic").addEventListener("click", () => window.micClicks++);
 
       // ---- chat panel ----
+      window.chatClicks = 0;
       function toggleChat(open) {
-        document.body.classList.toggle("chat-open", open);
+        const now = document.body.classList.toggle("chat-open", open);
+        $("chat-button").setAttribute("aria-pressed", String(now));
       }
-      $("chat-button").addEventListener("click", () => toggleChat());
+      $("chat-button").addEventListener("click", () => {
+        window.chatClicks++;
+        toggleChat();
+      });
+      // "oddchat": Meet in another language, where only the icon word gives the button away.
+      // "lostchat": a chat button clean view has no way to recognise.
+      if (want.has("oddchat") || want.has("lostchat")) $("chat-button").setAttribute("aria-label", "Mit allen chatten");
+      if (want.has("lostchat")) $("chat-button").querySelector("i").remove();
       $("close-chat").addEventListener("click", () => toggleChat(false));
       // A message: who sent it and when, then the words (in a <p>, one per message).
       function say(who, text) {

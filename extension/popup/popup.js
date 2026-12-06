@@ -24,37 +24,39 @@ const askPage = (tabId, message) => chrome.runtime.sendMessage({ type: "ask", ta
 
 function render(state) {
   if (!state || !state.settings) return;
-  const values = { on: state.on, ...state.settings };
+  const { on, settings } = state;
+  const values = { on, ...settings };
   for (const [id, key] of Object.entries(SWITCHES)) $(id).setAttribute("aria-checked", String(!!values[key]));
-
-  $("master-status").textContent = !state.on
-    ? "Only the shared screen"
-    : state.screen
-      ? "On. Meet is still running underneath."
-      : "On. Waiting for a screen share.";
+  $("master-label").textContent = on ? "Clean view is on" : "Turn on clean view";
 
   // One line under the picture: what is (or will be) on screen, or what is missing.
-  const chatMissing = state.settings.chat && !state.chatOpen;
-  const kept = ["chat", "controls"].filter((key) => state.settings[key]).map((key) => (key === "chat" ? "chat" : "call buttons"));
+  const kept = ["chat", "controls"].filter((key) => settings[key]).map((key) => (key === "chat" ? "chat" : "call buttons"));
   const list = kept.length === 2 ? "the screen, chat and call buttons" : kept.length ? `the screen and ${kept[0]}` : "only the screen";
-  $("hint-chat").textContent = chatMissing ? "Open the chat in Meet: Ctrl + Alt + C" : `${state.on ? "Showing" : "Will show"} ${list}`;
-  $("hint-chat").classList.toggle("warn", chatMissing && state.on);
+  // Clean view opens Meet's chat by itself. This is for when it could not.
+  const chatMissing = on && settings.chat && !state.chatShown;
+  let text = `Will show ${list}`;
+  if (!on && !state.inCall) text = "Join a call first, then turn it on here";
+  else if (chatMissing) text = "Chat is closed in Meet. Open it with Ctrl + Alt + C";
+  else if (on && !state.screen) text = "On. Waiting for someone to share their screen";
+  else if (on) text = `Showing ${list}`;
+  $("caption").textContent = text;
+  $("caption").classList.toggle("warn", chatMissing || (!on && !state.inCall));
 
-  drawPreview(state);
+  drawPreview(state, chatMissing);
 }
 
 // The small picture of the browser window. Its pieces are moved here, in the
 // same way clean view lays out the real page, and CSS animates the change.
-const PREVIEW = { width: 296, height: 172, chrome: 14, chat: 82, bar: 28 };
+const PREVIEW = { width: 296, height: 148, chrome: 14, chat: 82, bar: 28 };
 
-function drawPreview(state) {
+function drawPreview(state, chatMissing) {
   const { on, settings } = state;
   const full = on && settings.fullscreen;
   const pv = $("preview");
   pv.classList.toggle("on", on);
   pv.classList.toggle("full", full);
   pv.classList.toggle("chat", on && settings.chat);
-  pv.classList.toggle("chat-closed", on && settings.chat && !state.chatOpen);
+  pv.classList.toggle("chat-closed", chatMissing);
   pv.classList.toggle("bar", on && settings.controls);
 
   const width = PREVIEW.width;
@@ -92,6 +94,16 @@ async function controls(tab) {
   setInterval(refresh, 1000); // follows the chat opening, a share starting, F11...
 }
 
+// The guide: the page that opens once, right after installing.
+function guideLinks() {
+  for (const link of document.querySelectorAll(".guide")) {
+    link.addEventListener("click", () => {
+      chrome.tabs.create({ url: chrome.runtime.getURL("welcome/welcome.html") });
+      window.close();
+    });
+  }
+}
+
 // ---- 2. share this tab to the call -------------------------------------------------
 
 const SHARE_ERRORS = {
@@ -101,6 +113,11 @@ const SHARE_ERRORS = {
 
 function share(tab, meetTab) {
   show("view-share");
+  $("go-to-call").addEventListener("click", async () => {
+    await chrome.tabs.update(meetTab.id, { active: true });
+    await chrome.windows.update(meetTab.windowId, { focused: true }).catch(() => {});
+    window.close();
+  });
   $("share").addEventListener("click", async () => {
     const fail = (text) => {
       $("share-error").textContent = text;
@@ -147,6 +164,7 @@ function help() {
 // ---- start ------------------------------------------------------------------------
 
 async function start() {
+  guideLinks();
   // Tests open this page in a normal tab and name the tab it should act on.
   const asked = Number(new URLSearchParams(location.search).get("tab"));
   let tab;

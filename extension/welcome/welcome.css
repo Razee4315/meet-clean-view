@@ -1,0 +1,298 @@
+@font-face {
+  font-family: "Clean View Bricolage";
+  src: url("../fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: block;
+}
+
+/* The same black, white and greys as the menu. */
+:root {
+  --bg: #0a0a0b;
+  --raised: #151517;
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #f5f5f6;
+  --muted: #8d8d94;
+  --ink: #0a0a0b;
+  --accent: #7c9cff;
+  --meet: #202124;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Clean View Bricolage", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+main {
+  width: min(100% - 40px, 440px);
+  margin: 0 auto;
+  padding: clamp(40px, 9vh, 96px) 0 72px;
+  text-align: center;
+}
+
+h1 {
+  margin: 28px 0 0;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+}
+
+.lead {
+  margin: 10px auto 0;
+  max-width: 36ch;
+  color: var(--muted);
+}
+
+h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+}
+
+p {
+  margin: 0;
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 21px;
+  margin: 0 1px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ---- the three steps ------------------------------------------------------ */
+
+.steps {
+  margin: 34px 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+  text-align: left;
+}
+
+.steps li {
+  position: relative;
+  padding: 15px 0 15px 44px;
+  border-top: 1px solid var(--line);
+  counter-increment: step;
+}
+
+.steps li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 15px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.steps p,
+.note {
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.note strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.primary {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 22px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.primary:hover {
+  background: #fff;
+}
+
+.primary:active {
+  transform: scale(0.985);
+}
+
+.primary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- keys and sharing ------------------------------------------------------- */
+
+section {
+  margin-top: 44px;
+  text-align: left;
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 20px;
+  margin: 14px 0 0;
+  font-size: 14px;
+}
+
+.keys div {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 0;
+}
+
+.keys div:last-child {
+  grid-column: 1 / -1;
+}
+
+.keys dt {
+  flex: none;
+}
+
+.keys dd {
+  margin: 0;
+  color: var(--muted);
+}
+
+/* ---- the small picture: Meet's furniture fades, the screen grows -------------- */
+
+.demo {
+  position: relative;
+  width: 232px;
+  height: 140px;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--meet);
+}
+
+.demo-screen {
+  position: absolute;
+  inset: 26px 78px 34px 14px;
+  border-radius: 6px;
+  background: #f5f5f6;
+  animation: demo-screen 6s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+}
+
+.demo-top,
+.demo-tile,
+.demo-controls {
+  position: absolute;
+  animation: demo-fade 6s ease-in-out infinite;
+}
+
+.demo-top {
+  top: 11px;
+  left: 14px;
+  width: 64px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.demo-tile {
+  top: 26px;
+  right: 14px;
+  width: 54px;
+  height: 34px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.demo-controls {
+  left: 0;
+  right: 0;
+  bottom: 11px;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.demo-controls i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.demo-controls .hang-up {
+  width: 20px;
+  border-radius: 6px;
+  background: #e5484d;
+}
+
+@keyframes demo-screen {
+  0%, 18% { inset: 26px 78px 34px 14px; border-radius: 6px; }
+  34%, 80% { inset: 0 0 0 0; border-radius: 0; }
+  96%, 100% { inset: 26px 78px 34px 14px; border-radius: 6px; }
+}
+
+@keyframes demo-fade {
+  0%, 16% { opacity: 1; }
+  28%, 84% { opacity: 0; }
+  96%, 100% { opacity: 1; }
+}
+
+@media (max-width: 420px) {
+  .keys {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-top,
+  .demo-tile,
+  .demo-controls {
+    animation: none;
+    opacity: 0;
+  }
+  .demo-screen {
+    animation: none;
+    inset: 0;
+    border-radius: 0;
+  }
+  .primary {
+    transition: none;
+  }
+}

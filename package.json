@@ -1,6 +1,6 @@
 {
   "name": "meet-clean-view",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "private": true,
   "description": "Chrome extension: one click hides every Google Meet control and leaves only the shared screen.",
   "type": "module",

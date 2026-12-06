@@ -100,30 +100,42 @@ kbd {
 
 /* ---- view 1: the main switch, the picture, the four tiles ----------------- */
 
+/* The main switch is the one white thing at the top: it is what to press. */
 .master {
+  all: unset;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 2px;
+  gap: 11px;
+  width: 100%;
+  height: 44px;
+  padding: 0 14px 0 12px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  user-select: none;
+  transition: background 0.15s ease, transform 0.12s ease;
 }
 
-.status {
-  margin: 1px 0 0;
-  color: var(--muted);
-  font-size: 12.5px;
+.master:hover {
+  background: #fff;
+}
+
+.master:active {
+  transform: scale(0.985);
 }
 
 .switch {
-  all: unset;
-  box-sizing: border-box;
   flex: none;
   position: relative;
-  width: 42px;
-  height: 24px;
+  width: 34px;
+  height: 20px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  cursor: pointer;
+  background: rgba(10, 10, 11, 0.2);
   transition: background 0.2s ease;
 }
 
@@ -132,33 +144,28 @@ kbd {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: var(--text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  background: var(--ink);
   transition: transform 0.24s var(--ease), background 0.2s ease;
 }
 
-.switch:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.switch[aria-checked="true"] {
-  background: var(--text);
-}
-
-.switch[aria-checked="true"]::after {
-  transform: translateX(18px);
+.master[aria-checked="true"] .switch {
   background: var(--ink);
+}
+
+.master[aria-checked="true"] .switch::after {
+  transform: translateX(14px);
+  background: var(--text);
 }
 
 /* The picture: a browser window, drawn small. popup.js moves the pieces. */
 .preview {
   position: relative;
   display: block;
-  height: 174px; /* 172 + the border */
-  margin-top: 14px;
+  height: 150px; /* 148 + the border */
+  margin-top: 12px;
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -340,7 +347,7 @@ kbd {
 }
 
 .caption {
-  margin: 9px 2px 0;
+  margin: 8px 2px 0;
   color: var(--muted);
   font-size: 12.5px;
 }
@@ -349,11 +356,15 @@ kbd {
   color: var(--accent);
 }
 
+#view-controls h2 {
+  margin: 13px 2px 0;
+}
+
 .tiles {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: 6px;
 }
 
 .tile {
@@ -362,7 +373,7 @@ kbd {
   display: flex;
   align-items: center;
   gap: 9px;
-  height: 44px;
+  height: 42px;
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -410,7 +421,7 @@ kbd {
   stroke: none;
 }
 
-.switch:focus-visible,
+.master:focus-visible,
 .tile:focus-visible,
 .primary:focus-visible,
 .link:focus-visible {
@@ -602,33 +613,15 @@ kbd {
   font-weight: 600;
 }
 
-#view-help h2 {
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+/* In the help view the steps come before the button, with no line above them. */
+#view-help .steps {
+  margin-top: 12px;
+  padding-top: 0;
+  border-top: 0;
 }
 
-.keys {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px 12px;
-  margin: 10px 0 0;
-  font-size: 12.5px;
-}
-
-.keys div {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-
-.keys dt {
-  flex: none;
-}
-
-.keys dd {
-  margin: 0;
-  color: var(--muted);
+.steps kbd {
+  margin: 0 1px;
 }
 
 .foot {
@@ -646,10 +639,12 @@ kbd {
   margin-right: 3px;
 }
 
-.foot.split {
+.split {
+  display: flex;
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
 }
 
 .link {
@@ -684,6 +679,7 @@ kbd {
   .preview *,
   .primary,
   .tile,
+  .master,
   .switch,
   .switch::after {
     transition: none;

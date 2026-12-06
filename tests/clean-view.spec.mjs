@@ -63,12 +63,27 @@ test.describe("turning clean view on and off", () => {
     expect(v.opacity).toBe("1");
     expect(v.width).toBe(1280);
     expect(v.height).toBe(720);
-    expect(v.stage).toEqual({ left: 0, top: 0, right: 1280, bottom: 720 });
     expect(v.objectFit).toBe("contain");
     await expect.poll(() => toolbarTitle(worker)).toBe(TITLE_ON);
+    // Chat is switched on to begin with, so Meet's chat opens beside the screen.
+    await expect.poll(() => view(meet).then((x) => x.stage)).toEqual({ left: 0, top: 0, right: PANEL.left, bottom: 720 });
   });
 
-  test("Meet itself is left untouched underneath", async ({ meet, worker }) => {
+  test("the first few times it says how to get the controls and the way back", async ({ meet, worker }) => {
+    const TIP = "Move the mouse for controls. Esc goes back to Meet.";
+    for (let i = 0; i < 3; i++) {
+      await turnOn(meet, worker);
+      expect((await view(meet)).toast).toBe(TIP);
+      await pressShortcut(worker);
+      await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
+    }
+    await turnOn(meet, worker);
+    expect((await view(meet)).toast).toBe("");
+  });
+
+  test("Meet itself is left untouched underneath", async ({ browserKit, worker }) => {
+    const meet = browserKit.page;
+    await meet.goto(MEET_URL + "?share&cam&chat");
     const snapshot = () =>
       meet.evaluate(() => ({ share: window.fake.id("share"), cam: window.fake.id("cam"), html: document.body.innerHTML.length }));
     const before = await snapshot();
@@ -152,10 +167,16 @@ test.describe("finding and following the shared screen", () => {
     await expect.poll(() => view(page).then((v) => v.waiting)).toBe(true);
     await expect(page.getByText("Waiting for a screen share")).toBeVisible();
 
+    // With nothing to watch the controls stay, so the way back is always in sight.
+    await page.waitForTimeout(6000);
+    expect((await view(page)).awake).toBe(true);
+    await expect(page.getByRole("button", { name: "Leave clean view" })).toBeVisible();
+
     const id = await fake(page, "startShare");
     await expect.poll(() => streamId(page)).toBe(id);
     expect((await view(page)).waiting).toBe(false);
     await expect(page.getByText("Waiting for a screen share")).toBeHidden();
+    await expect.poll(() => view(page).then((v) => v.awake), { timeout: 8000 }).toBe(false); // ...and fade once there is
   });
 
   test("it picks the big shared screen, not the camera or a hidden video", async ({ browserKit, worker }) => {
@@ -278,21 +299,88 @@ test.describe("keeping chat on screen", () => {
     expect((await view(page)).toast).toBe("Chat stays on screen");
   });
 
-  test("chat opened later with Meet's own shortcut appears by itself", async ({ meet, worker }) => {
-    await turnOn(meet, worker);
-    expect((await view(meet)).stage.right).toBe(1280);
-    await meet.keyboard.press("Control+Alt+c");
-    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(PANEL.left);
-    await meet.keyboard.press("Control+Alt+c");
-    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(1280);
+  test("the mouse wheel scrolls the chat", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&chat");
+    await page.evaluate(() => {
+      for (let i = 0; i < 60; i++) window.fake.say(i % 2 ? "Zoe" : "You", "Message number " + i);
+    });
+    await turnOn(page, worker);
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+    const scrolled = () => page.evaluate(() => document.getElementById("messages").scrollTop);
+    const wheelAt = async (x, y) => {
+      await page.evaluate(() => (document.getElementById("messages").scrollTop = 0));
+      await page.mouse.move(x, y);
+      await page.mouse.wheel(0, 240);
+      await expect.poll(scrolled).toBeGreaterThan(100);
+    };
+
+    await wheelAt(PANEL.centerX, 360); // the middle of the messages
+    await wheelAt(PANEL.left + 30, 200); // near the edge, next to the shared screen
+    await wheelAt(PANEL.right - 30, 540);
+
+    await page.keyboard.press("b"); // the same with Meet's buttons kept as well
+    await expect.poll(() => view(page).then((v) => v.stage.bottom)).toBe(BAR_TOP);
+    await wheelAt(PANEL.centerX, 360);
   });
 
-  test("turning chat on opens Meet's chat when it is closed", async ({ meet, worker }) => {
+  test("with chat switched on, Meet's chat is opened for you", async ({ meet, worker }) => {
     await turnOn(meet, worker);
-    await meet.keyboard.press("c"); // off
-    await meet.keyboard.press("c"); // on: the panel is closed, so clean view opens it
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(PANEL.left);
+    expect(await meet.evaluate(() => window.chatClicks)).toBe(1);
+    expect((await view(meet)).chatOn).toBe(true);
+  });
+
+  test("a chat that is already open is left alone", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&chat");
+    await turnOn(page, worker);
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(() => window.chatClicks)).toBe(0);
+    expect(await page.evaluate(() => document.body.classList.contains("chat-open"))).toBe(true);
+  });
+
+  test("closing or opening the chat in Meet itself is followed", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(PANEL.left);
+
+    await meet.locator("#close-chat").click(); // the X on Meet's own panel
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(1280);
+    await expect.poll(() => view(meet).then((v) => v.chatOn)).toBe(false);
+
+    await meet.keyboard.press("Control+Alt+c"); // Meet's own shortcut
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(PANEL.left);
+    expect((await view(meet)).chatOn).toBe(true);
+
+    await meet.keyboard.press("Control+Alt+c");
+    await expect.poll(() => view(meet).then((v) => v.chatOn)).toBe(false);
+    await meet.keyboard.press("c"); // clean view's own key opens it again
     expect((await view(meet)).toast).toBe("Opening chat");
     await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(PANEL.left);
+  });
+
+  test("Meet's chat button is found by its icon when the label is in another language", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&oddchat");
+    await turnOn(page, worker);
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+  });
+
+  test("when Meet's chat button can't be found, the chat button says what to do", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&lostchat");
+    await turnOn(page, worker);
+    await page.waitForTimeout(700);
+    let v = await view(page);
+    expect(v.stage.right).toBe(1280);
+    expect(v.chatOn).toBe(false); // the button shows what is on screen, not what was asked for
+
+    await page.keyboard.press("c");
+    expect((await view(page)).toast).toBe("Open the chat in Meet with Ctrl + Alt + C");
+    await page.keyboard.press("Control+Alt+c");
+    await expect.poll(() => view(page).then((x) => x.stage.right)).toBe(PANEL.left);
+    expect((await view(page)).chatOn).toBe(true);
   });
 
   test("the chat choice is remembered", async ({ browserKit, worker }) => {
@@ -509,8 +597,9 @@ test.describe("the menu on the toolbar icon", () => {
 
   test("on a Meet tab it shows switches, and the main one turns clean view on and off", async ({ browserKit, extensionId, meet, worker }) => {
     const popup = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
-    await expect(popup.getByRole("heading", { name: "Clean view" })).toBeVisible();
+    await expect(sw(popup, "Clean view")).toHaveText("Turn on clean view");
     await expect(sw(popup, "Clean view")).toHaveAttribute("aria-checked", "false");
+    await expect(popup.getByText("Will show the screen and chat")).toBeVisible();
     await expect(sw(popup, "Chat")).toHaveAttribute("aria-checked", "true"); // on by default
     await expect(sw(popup, "Call buttons")).toHaveAttribute("aria-checked", "false");
     await expect(sw(popup, "Full screen")).toHaveAttribute("aria-checked", "false");
@@ -520,12 +609,32 @@ test.describe("the menu on the toolbar icon", () => {
     await sw(popup, "Clean view").click();
     await expect(sw(popup, "Clean view")).toHaveAttribute("aria-checked", "true");
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(1);
-    await expect(popup.getByText("On. Meet is still running underneath.")).toBeVisible();
+    await expect(sw(popup, "Clean view")).toHaveText("Clean view is on");
+    await expect(popup.getByText("Showing the screen and chat")).toBeVisible();
     await expect.poll(() => toolbarTitle(worker)).toBe(TITLE_ON);
 
     await sw(popup, "Clean view").click();
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
-    await expect(popup.getByText("Only the shared screen", { exact: true })).toBeVisible();
+    await expect(sw(popup, "Clean view")).toHaveText("Turn on clean view");
+  });
+
+  test("the menu fits Chrome's popup without scrolling", async ({ browserKit, extensionId, meet, worker }) => {
+    const height = (popup) => popup.evaluate(() => document.documentElement.scrollHeight);
+    const controls = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
+    expect(await height(controls)).toBeLessThanOrEqual(600); // Chrome's limit for a popup
+    await controls.close();
+
+    const movie = await browserKit.context.newPage();
+    await movie.goto(OTHER_URL);
+    const share = await openPopup(browserKit.context, extensionId, await otherTabId(worker));
+    await expect(share.getByRole("heading", { name: "Share this tab, no bar." })).toBeVisible();
+    expect(await height(share)).toBeLessThanOrEqual(600);
+  });
+
+  test("on Meet's front page, before a call, it says to join one first", async ({ browserKit, extensionId, worker }) => {
+    await browserKit.page.goto("https://meet.google.com/");
+    const popup = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
+    await expect(popup.getByText("Join a call first, then turn it on here")).toBeVisible();
   });
 
   test("the switches choose what stays on screen", async ({ browserKit, extensionId, worker }) => {
@@ -574,18 +683,24 @@ test.describe("the menu on the toolbar icon", () => {
     await expect(sw(popup, "Full screen")).toHaveAttribute("aria-checked", "false");
   });
 
-  test("it says when chat is on but closed in Meet", async ({ browserKit, extensionId, meet, worker }) => {
+  test("it says when chat is on but could not be opened in Meet", async ({ browserKit, extensionId, worker }) => {
+    const meet = browserKit.page;
+    await meet.goto(MEET_URL + "?share&cam&lostchat");
     const popup = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
-    await expect(popup.getByText("Open the chat in Meet: Ctrl + Alt + C")).toBeVisible();
+    await expect(popup.getByText("Will show the screen and chat")).toBeVisible();
+    await sw(popup, "Clean view").click();
+    await expect(popup.getByText("Chat is closed in Meet. Open it with Ctrl + Alt + C")).toBeVisible({ timeout: 4000 });
     await fake(meet, "openChat");
-    await expect(popup.getByText("Will show the screen and chat")).toBeVisible({ timeout: 4000 });
+    await expect(popup.getByText("Showing the screen and chat")).toBeVisible({ timeout: 4000 });
   });
 
   test("with no Meet call open it explains itself and opens Google Meet", async ({ browserKit, extensionId, worker }) => {
     await browserKit.page.goto(OTHER_URL);
     const popup = await openPopup(browserKit.context, extensionId, await otherTabId(worker));
     await expect(popup.getByRole("heading", { name: "Lights down, screen up." })).toBeVisible();
-    await expect(popup.getByText("Back to Meet")).toBeVisible();
+    await expect(popup.getByText("Join a Google Meet call.")).toBeVisible();
+    await expect(popup.getByText("Press Turn on clean view.")).toBeVisible();
+    expect(await popup.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(600);
 
     // Record what the buttons would open instead of really opening it.
     await popup.evaluate(() => {
@@ -595,7 +710,12 @@ test.describe("the menu on the toolbar icon", () => {
     });
     await popup.getByRole("button", { name: "Open Google Meet" }).click();
     await popup.getByRole("button", { name: "Change shortcut" }).click();
-    expect(await popup.evaluate(() => window.opened)).toEqual(["https://meet.google.com/", "chrome://extensions/shortcuts"]);
+    await popup.getByRole("button", { name: "How it works" }).click();
+    expect(await popup.evaluate(() => window.opened)).toEqual([
+      "https://meet.google.com/",
+      "chrome://extensions/shortcuts",
+      `chrome-extension://${extensionId}/welcome/welcome.html`,
+    ]);
   });
 
   test("on another tab during a call it offers to share that tab", async ({ browserKit, extensionId, meet, worker }) => {
@@ -604,6 +724,29 @@ test.describe("the menu on the toolbar icon", () => {
     const popup = await openPopup(browserKit.context, extensionId, await otherTabId(worker));
     await expect(popup.getByRole("heading", { name: "Share this tab, no bar." })).toBeVisible();
     await expect(popup.getByRole("button", { name: "Share this tab to Meet" })).toBeVisible();
+
+    // Someone looking for clean view itself is one click from the call.
+    await popup.evaluate(() => (window.close = () => {}));
+    await popup.getByRole("button", { name: "Go to the call" }).click();
+    await expect.poll(() => worker.evaluate(async () => (await chrome.tabs.query({ active: true }))[0].url)).toContain("meet.google.com");
+  });
+});
+
+test.describe("the guide", () => {
+  test.use({ options: { keepGuide: true } });
+
+  test("it opens once, right after installing, and says how to start", async ({ browserKit }) => {
+    const guide = browserKit.guide;
+    expect(guide).not.toBe(null);
+    await expect(guide.getByRole("heading", { name: "Clean View is ready." })).toBeVisible();
+    await expect(guide.getByRole("heading", { name: "Pin the icon" })).toBeVisible();
+    await expect(guide.getByRole("heading", { name: "Join a Google Meet call" })).toBeVisible();
+    await expect(guide.getByRole("heading", { name: "Click the icon and turn on clean view" })).toBeVisible();
+    expect(await guide.evaluate(() => document.fonts.check('16px "Clean View Bricolage"'))).toBe(true);
+    expect(await guide.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+    await guide.getByRole("button", { name: "Open Google Meet" }).click();
+    await expect(guide).toHaveURL("https://meet.google.com/");
   });
 });
 

@@ -1,10 +1,10 @@
 // Clean View for Google Meet: the page side.
 //
-// Clean view is a black layer over the Meet page that plays a copy of the
-// shared screen. Meet keeps running untouched underneath, so leaving clean view
-// brings every button back exactly as it was. Parts of Meet you choose to keep
-// (the chat panel, the call buttons) show through holes cut in that layer, so
-// they are the real thing and work as usual.
+// Clean view covers the Meet page in black and plays a copy of the shared
+// screen on top. Meet keeps running untouched underneath, so leaving clean view
+// brings every button back exactly as it was. The parts of Meet you choose to
+// keep (the chat panel, the call buttons) are simply left uncovered, so they
+// are the real thing and work as usual.
 (() => {
   // Loading this file twice (for example after the extension updates) replaces
   // the old copy instead of stacking a second one on top.
@@ -24,6 +24,8 @@
   const TICK_MS = 500; // how often to look for the shared screen
   const LAYOUT_MS = 250; // how often to re-measure the parts of Meet kept on screen
   const CALL_BAR_FALLBACK = 88; // height of Meet's button row when it cannot be found
+  const CORNER = 16; // how round the corners of the space left for the chat are
+  const INTRO_TIMES = 3; // how many times the "how to get back" tip is shown
 
   const EVENT_ID = "clean-view:share-id";
   const EVENT_STATE = "clean-view:share-state";
@@ -57,21 +59,39 @@
   const CSS = `
     *, *::before, *::after { box-sizing: border-box; }
 
+    /* The frame paints nothing and lets the mouse through. The black is made
+       of separate pieces laid around the parts of Meet that stay on screen, so
+       nothing of ours lies on top of them. One black layer with holes cut in
+       it looks the same, but Chrome picks what a mouse wheel scrolls from the
+       outlines of layers and ignores such holes: Meet's chat could be clicked
+       and typed in, but not scrolled. */
     .frame {
       ${PALETTE}
       position: absolute;
       inset: 0;
-      background: #000;
+      pointer-events: none;
       animation: dim 0.16s ease-out both;
     }
-    .frame.leaving { animation: lift 0.16s ease-in both; pointer-events: none; }
+    .frame.leaving { animation: lift 0.16s ease-in both; }
+    .frame.leaving * { pointer-events: none !important; }
+
+    .cover, .curtain, .corner { position: absolute; }
+    .cover, .curtain, .stage { background: #000; pointer-events: auto; }
+    /* Each piece is its own layer, exactly as large as it looks. */
+    .curtain, .corner { will-change: transform; }
+    .curtain[hidden], .corner[hidden] { display: none; }
+
+    /* Black under the stage. It changes size at once, while the stage glides. */
+    .cover { inset: 0; }
+
+    /* A square with a quarter circle taken out: rounds a corner of the chat's space. */
+    .corner { pointer-events: none; }
 
     /* The part of the window that shows the shared screen. */
     .stage {
       position: absolute;
       inset: 0;
       overflow: hidden;
-      background: #000;
       cursor: none;
       user-select: none;
       transition: right 0.22s ease, bottom 0.22s ease;
@@ -327,6 +347,7 @@
   let lastLayout = "";
   let callBarMark = null;
   let callBarSearched = 0;
+  let introShown = INTRO_TIMES; // until the saved count has been read, assume the tip is not needed
   const captured = new WeakMap();
 
   // ---- small helpers -------------------------------------------------------
@@ -383,12 +404,12 @@
     if (pressed !== undefined) btn.setAttribute("aria-pressed", String(pressed));
   }
 
-  function toast(text) {
+  function toast(text, ms = 2200) {
     if (!ui) return;
     ui.toast.textContent = text;
     ui.toast.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => ui && ui.toast.classList.remove("show"), 2200);
+    toastTimer = setTimeout(() => ui && ui.toast.classList.remove("show"), ms);
   }
 
   function tellBackground(message) {
@@ -537,48 +558,109 @@
     return { top: vh - CALL_BAR_FALLBACK };
   }
 
-  function tryOpenChat() {
-    const opener = document.querySelector('button[aria-label="Chat with everyone"], button[aria-label="Chat"]');
-    if (opener) opener.click();
-    return !!opener;
-  }
-
-  function roundedHole(x, y, w, h, r) {
-    r = Math.min(r, w / 2, h / 2);
-    return (
-      `M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}` +
-      `h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}z`
+  // Meet's own button that opens the chat. In English it is found by its
+  // label; in other languages by its icon, which Meet writes as a word, in the
+  // row of buttons along the bottom.
+  function findChatButton() {
+    const labelled = document.querySelector('button[aria-label="Chat with everyone"], button[aria-label="Chat"]');
+    if (labelled) return labelled;
+    const low = window.innerHeight * 0.6;
+    const mark = [...document.querySelectorAll("button i, button span")].find(
+      (n) => n.childElementCount === 0 && /^chat(_bubble)?(_outline)?$/.test(n.textContent.trim()) && n.getBoundingClientRect().top > low
     );
+    return mark ? mark.closest("button") : null;
   }
 
-  // Shrink the stage and cut holes in the black layer where Meet shows through.
+  // Open Meet's chat. The button is a switch, so it is left alone when it says
+  // the chat is already open.
+  function tryOpenChat() {
+    const opener = findChatButton();
+    if (!opener) return false;
+    if (opener.getAttribute("aria-pressed") !== "true") opener.click();
+    setTimeout(layout, 120); // show it as soon as Meet has drawn it
+    return true;
+  }
+
+  function place(node, left, top, width, height) {
+    node.hidden = width <= 0 || height <= 0;
+    if (node.hidden) return;
+    node.style.left = left + "px";
+    node.style.top = top + "px";
+    node.style.width = width + "px";
+    node.style.height = height + "px";
+  }
+
+  // Meet's chat opened or closed by itself (its own button, the X on the panel,
+  // Ctrl+Alt+C). Take that as the choice, so "chat on" always means there is a
+  // chat on screen. A panel has to be gone for two looks in a row to count as
+  // closed, in case Meet redraws it.
+  function followPanel(open) {
+    if (open) ui.panelMissed = 0;
+    else if (ui.panelOpen && ++ui.panelMissed < 2) return;
+    const first = ui.panelOpen === null;
+    if (ui.panelOpen === open) return;
+    ui.panelOpen = open;
+    if (first || settings.chat === open) return;
+    settings.chat = open;
+    save(["chat"]);
+  }
+
+  // Lay the black pieces around the parts of Meet that stay on screen.
   function layout() {
     if (!ui) return;
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const bar = settings.controls ? findCallBar() : null;
-    let chat = settings.chat ? findSidePanel() : null;
-    if (chat && chat.left < vw * 0.4) chat = null; // too narrow a window to give up the space
+    const panel = findSidePanel();
+    followPanel(!!panel);
 
+    const bar = settings.controls ? findCallBar() : null;
     const floor = bar ? bar.top : vh;
-    let holes = "";
-    if (bar) holes += `M0 ${bar.top}h${vw}v${vh - bar.top}h${-vw}z`;
+    let chat = settings.chat ? panel : null;
+    if (chat && chat.left < vw * 0.4) chat = null; // too narrow a window to give up the space
     if (chat) {
-      const height = Math.min(chat.top + chat.height, floor) - chat.top;
-      if (height > 40) holes += roundedHole(chat.left, chat.top, chat.width, height, 16);
-      else chat = null;
+      chat.height = Math.min(chat.top + chat.height, floor) - chat.top;
+      if (chat.height <= 40) chat = null;
+    }
+
+    if (ui.chatShown !== !!chat) {
+      ui.chatShown = !!chat;
+      showChatState();
     }
 
     const right = chat ? vw - chat.left : 0;
     const bottom = vh - floor;
-    const key = `${vw}x${vh}|${right}|${bottom}|${holes}`;
-    ui.chatShown = !!chat;
+    const key = [vw, vh, right, bottom, chat ? [chat.top, chat.width, chat.height] : ""].join("|");
     if (key === lastLayout) return;
     lastLayout = key;
 
-    ui.stage.style.right = right + "px";
-    ui.stage.style.bottom = bottom + "px";
-    ui.host.style.setProperty("clip-path", holes ? `path(evenodd, "M0 0h${vw}v${vh}h${-vw}z${holes}")` : "none", "important");
+    for (const node of [ui.cover, ui.stage]) {
+      node.style.right = right + "px";
+      node.style.bottom = bottom + "px";
+    }
+
+    const [above, below, beside] = ui.curtains;
+    if (!chat) {
+      for (const node of [...ui.curtains, ...ui.corners]) node.hidden = true;
+      return;
+    }
+    const chatRight = chat.left + chat.width;
+    const chatBottom = chat.top + chat.height;
+    place(above, chat.left, 0, vw - chat.left, chat.top);
+    place(below, chat.left, chatBottom, vw - chat.left, floor - chatBottom);
+    place(beside, chatRight, chat.top, vw - chatRight, chat.height);
+
+    const r = Math.min(CORNER, chat.width / 2, chat.height / 2);
+    const spots = [
+      [chat.left, chat.top, "100% 100%"],
+      [chatRight - r, chat.top, "0 100%"],
+      [chat.left, chatBottom - r, "100% 0"],
+      [chatRight - r, chatBottom - r, "0 0"],
+    ];
+    ui.corners.forEach((node, i) => {
+      const [left, top, centre] = spots[i];
+      place(node, left, top, r, r);
+      node.style.background = `radial-gradient(circle at ${centre}, transparent ${r - 0.5}px, #000 ${r}px)`;
+    });
   }
 
   // ---- settings and actions ----------------------------------------------------
@@ -587,10 +669,15 @@
     if (!ui) return;
     ui.stage.classList.toggle("fill", settings.fill);
     relabel(ui.fit, settings.fill ? "fit" : "fill", settings.fill ? "Fit the whole picture" : "Fill the screen", settings.fill);
-    relabel(ui.chat, "chat", settings.chat ? "Hide chat" : "Show chat", settings.chat);
     relabel(ui.controls, "controls", settings.controls ? "Hide call buttons" : "Show call buttons", settings.controls);
     showFullscreenState();
     layout();
+    showChatState();
+  }
+
+  // The chat button shows what is really on screen, not only what was asked for.
+  function showChatState() {
+    if (ui) relabel(ui.chat, "chat", ui.chatShown ? "Hide chat" : "Show chat", ui.chatShown);
   }
 
   function showFullscreenState() {
@@ -651,7 +738,15 @@
     exit: () => disable(),
     fullscreen: () => change({ fullscreen: !fullscreenQuery.matches }),
     fit: () => change({ fill: !settings.fill }, true),
-    chat: () => change({ chat: !settings.chat }, true),
+    chat: () => {
+      // Chat is switched on but not on screen: bring it up instead of switching it off.
+      if (settings.chat && !ui.chatShown) {
+        if (findSidePanel()) toast("Make the window wider to fit the chat");
+        else toast(tryOpenChat() ? "Opening chat" : "Open the chat in Meet with Ctrl + Alt + C");
+        return;
+      }
+      change({ chat: !settings.chat }, true);
+    },
     controls: () => change({ controls: !settings.controls }, true),
     next: nextVideo,
     pip: togglePopOut,
@@ -667,10 +762,11 @@
   }
 
   // The controls always fade once the mouse is still, even if it stopped on top
-  // of them. Only a button being used from the keyboard keeps them up.
+  // of them. A button being used from the keyboard keeps them up...
   function rest() {
     if (!ui) return;
-    if (ui.root.querySelector(":focus-visible")) {
+    // ...and they stay while there is nothing to watch, so the way back is in sight.
+    if (ui.root.querySelector(":focus-visible") || ui.stage.classList.contains("waiting")) {
       idleTimer = setTimeout(rest, 800);
       return;
     }
@@ -729,13 +825,17 @@
       display: "block",
       visibility: "visible",
       opacity: "1",
-      "pointer-events": "auto",
+      "pointer-events": "none", // only the black pieces inside take the mouse
     });
 
     const root = host.attachShadow({ mode: "open" });
     root.adoptedStyleSheets = [sheet(CSS)];
 
     const frame = el("div", "frame");
+    const cover = el("div", "cover");
+    const curtains = [el("div", "curtain"), el("div", "curtain"), el("div", "curtain")];
+    const corners = [el("div", "corner"), el("div", "corner"), el("div", "corner"), el("div", "corner")];
+    for (const node of [...curtains, ...corners]) node.hidden = true;
     const stage = el("div", "stage waiting");
 
     const video = el("video", "screen");
@@ -773,7 +873,7 @@
 
     dock.append(back, el("span", "sep"), chat, controls, el("span", "sep"), fit, next, pip, fullscreen);
     stage.append(video, empty, toastBox, dock);
-    frame.append(stage);
+    frame.append(cover, ...curtains, ...corners, stage);
     root.append(frame);
 
     dock.addEventListener("mousedown", (e) => e.preventDefault()); // clicks don't steal focus
@@ -788,7 +888,12 @@
     video.addEventListener("enterpictureinpicture", () => relabel(pip, "pip", "Pop back in", true));
     video.addEventListener("leavepictureinpicture", () => relabel(pip, "pip", "Pop out", false));
 
-    return { host, root, frame, stage, video, toast: toastBox, dock, chat, controls, fit, next, pip, fullscreen, chatShown: false };
+    return {
+      host, root, frame, cover, curtains, corners, stage, video, toast: toastBox, dock, chat, controls, fit, next, pip, fullscreen,
+      chatShown: false, // Meet's chat is on screen right now
+      panelOpen: null, // Meet's side panel was open at the last look (null: not looked yet)
+      panelMissed: 0,
+    };
   }
 
   function enable() {
@@ -808,6 +913,16 @@
     layoutTimer = setInterval(layout, LAYOUT_MS);
     tick();
     wake(INTRO_MS);
+    if (settings.chat && !findSidePanel()) tryOpenChat();
+
+    // The first few times, say how to get the controls and the way back.
+    if (introShown < INTRO_TIMES) {
+      introShown++;
+      try {
+        chrome.storage.local.set({ introShown }).catch(() => {});
+      } catch {}
+      toast("Move the mouse for controls. Esc goes back to Meet.", INTRO_MS);
+    }
 
     tellBackground({ type: "state", on: true });
     if (settings.fullscreen) tellBackground({ type: "window", fullscreen: true });
@@ -848,6 +963,7 @@
       settings: { ...settings },
       screen: !!(ui && ui.video.srcObject),
       chatOpen: !!findSidePanel(),
+      chatShown: !!(ui && ui.chatShown),
       fullscreen: fullscreenQuery.matches,
       inCall: /^\/[a-z]{3,}-[a-z]{3,}-[a-z]{3,}/.test(location.pathname),
     };
@@ -958,10 +1074,12 @@
 
   // Remember choices between calls.
   try {
-    chrome.storage.local.get(DEFAULTS).then((saved) => {
+    chrome.storage.local.get({ ...DEFAULTS, introShown: 0 }).then((saved) => {
       for (const key of Object.keys(DEFAULTS)) if (!touched.has(key)) settings[key] = !!saved[key];
+      introShown = Number(saved.introShown) || 0;
       applySettings();
       if (ui && settings.fullscreen) tellBackground({ type: "window", fullscreen: true });
+      if (ui && settings.chat && !findSidePanel()) tryOpenChat();
     });
   } catch {}
 

@@ -21,7 +21,7 @@ Movie night</body>`;
 
 let extensionIdCache = null;
 
-async function start({ viewport, extraArgs = [], infoBars = false, scale = 1 }) {
+async function start({ viewport, extraArgs = [], infoBars = false, scale = 1, keepGuide = false }) {
   const context = await chromium.launchPersistentContext("", {
     channel: "chromium", // the full browser in new headless mode, which runs extensions
     headless: !process.env.HEADED,
@@ -39,13 +39,21 @@ async function start({ viewport, extraArgs = [], infoBars = false, scale = 1 }) 
   });
   let [worker] = context.serviceWorkers();
   if (!worker) worker = await context.waitForEvent("serviceworker");
-  return { context, worker, extensionId: new URL(worker.url()).host };
+  const extensionId = new URL(worker.url()).host;
+
+  // A fresh install opens the guide in a new tab. Wait for it, so it cannot pop
+  // up in the middle of a test, and close it unless the test is about it.
+  const isGuide = (p) => p.url().startsWith(`chrome-extension://${extensionId}/welcome/`);
+  const guide = context.pages().find(isGuide) || (await context.waitForEvent("page", { predicate: isGuide, timeout: 10_000 }).catch(() => null));
+  if (guide && !keepGuide) await guide.close();
+  return { context, worker, extensionId, guide: keepGuide ? guide : null };
 }
 
 // allowCapture: let the extension capture a tab without a real click on its
 // toolbar icon, which a test cannot perform. Chrome needs the extension's id
 // on the command line for that, so the browser is started once to learn it.
-export async function launch({ viewport = { width: 1280, height: 720 }, allowCapture = false, infoBars = false, extraArgs = [], scale = 1 } = {}) {
+// keepGuide: leave the guide tab that opens on install, and return it as "guide".
+export async function launch({ viewport = { width: 1280, height: 720 }, allowCapture = false, infoBars = false, extraArgs = [], scale = 1, keepGuide = false } = {}) {
   const fakeMeet = await readFile(path.join(here, "fake-meet.html"), "utf8");
 
   if (allowCapture && !extensionIdCache) {
@@ -54,7 +62,7 @@ export async function launch({ viewport = { width: 1280, height: 720 }, allowCap
     await probe.context.close();
   }
   const args = allowCapture ? [`--allowlisted-extension-id=${extensionIdCache}`, ...extraArgs] : extraArgs;
-  const { context, worker, extensionId } = await start({ viewport, extraArgs: args, infoBars, scale });
+  const { context, worker, extensionId, guide } = await start({ viewport, extraArgs: args, infoBars, scale, keepGuide });
 
   await context.route("https://meet.google.com/**", (route) => {
     // The one picture the fake page can show as a shared screen (README pictures only).
@@ -74,11 +82,11 @@ export async function launch({ viewport = { width: 1280, height: 720 }, allowCap
 
   // Work in a fresh tab: the tab a persistent browser starts with can never go
   // full screen, which is a quirk of the test tool rather than of the extension.
-  const starters = context.pages();
+  const starters = context.pages().filter((p) => p !== guide);
   const page = await context.newPage();
   await Promise.all(starters.map((p) => p.close()));
 
-  return { context, worker, extensionId, page };
+  return { context, worker, extensionId, page, guide };
 }
 
 // Same as pressing Alt+Shift+H: on the Meet tab by default, or on whichever
@@ -133,6 +141,7 @@ export function view(page) {
     const video = root.querySelector("video");
     const box = host.getBoundingClientRect();
     const stageBox = stage.getBoundingClientRect();
+    const coverBox = root.querySelector(".cover").getBoundingClientRect();
     const button = (action) => root.querySelector(`[data-action="${action}"]`);
     const label = (action) => button(action).getAttribute("aria-label");
     const pressed = (action) => button(action).getAttribute("aria-pressed") === "true";
@@ -147,7 +156,8 @@ export function view(page) {
       width: box.width,
       height: box.height,
       stage: { left: stageBox.left, top: stageBox.top, right: stageBox.right, bottom: stageBox.bottom },
-      holes: host.style.getPropertyValue("clip-path") !== "none",
+      // Some of Meet is left uncovered: the black is smaller than the window.
+      holes: coverBox.width < box.width || coverBox.height < box.height,
       display: getComputedStyle(host).display,
       opacity: getComputedStyle(host).opacity,
       nextHidden: button("next").hidden,
