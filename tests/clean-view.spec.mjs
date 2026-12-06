@@ -644,8 +644,9 @@ test.describe("picture controls", () => {
         const dock = box(root.querySelector(".dock"));
         const button = root.querySelector('[data-action="chat"]');
         return {
-          button: box(button).width,
-          icon: box(button.querySelector("svg")).width,
+          // Laid-out sizes: the bar grows a little as it fades in, which would skew what is on screen.
+          button: button.offsetWidth,
+          icon: parseFloat(getComputedStyle(button.querySelector("svg")).width),
           colour: getComputedStyle(button.nextElementSibling).color, // a button that is not switched on
           inside: dock.left >= stage.left && dock.right <= stage.right,
           backText: box(root.querySelector(".back-text")).width > 0,
