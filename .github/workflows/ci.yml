@@ -14,10 +14,15 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: Check and test the extension
+  # The tests open a real browser many times over, so they run in four parts side by side.
+  tests:
+    name: Tests, part ${{ matrix.part }} of 4
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v5
 
@@ -29,28 +34,50 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Check the manifest and scripts load
-        run: |
-          node -e "JSON.parse(require('fs').readFileSync('extension/manifest.json','utf8'))"
-          for f in extension/*.js extension/popup/*.js site/js/*.js scripts/*.mjs; do node --check "$f"; done
-
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
 
       - name: Run the tests in a real Chromium with the extension loaded
-        run: npm test
+        run: npx playwright test --fully-parallel --workers=1 --shard=${{ matrix.part }}/4
 
       - name: Keep what the failed tests left behind
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: test-results-${{ matrix.part }}
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
 
+  # The extension as people get it. Nothing is published here: the files are only kept with this run.
+  build:
+    name: Check and pack the extension
+    runs-on: ubuntu-latest
+    needs: tests
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Check the manifest and scripts load
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('extension/manifest.json','utf8'))"
+          for f in extension/*.js extension/popup/*.js extension/welcome/*.js site/js/*.js scripts/*.mjs; do node --check "$f"; done
+
+      - name: Pack the extension
+        run: node scripts/pack-site.mjs
+
+      - name: Keep the packed extension
+        uses: actions/upload-artifact@v4
+        with:
+          name: clean-view-zip
+          path: site/clean-view.zip
+          retention-days: 30
+
       - name: Keep the extension folder, ready to load in Chrome
-        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: meet-clean-view-extension
