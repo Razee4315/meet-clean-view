@@ -305,6 +305,13 @@
           for (const part of document.querySelectorAll("#top, .grid, #panel, #controls")) part.remove();
           document.body.append(Object.assign(document.createElement("h1"), { textContent: "You left the meeting" }));
         },
+        // Meet's own floating window: the call moves out of the page, and the page is left empty.
+        floatCall: async () => {
+          const small = await documentPictureInPicture.requestWindow({ width: 400, height: 300 });
+          stop("share");
+          stop("cam");
+          for (const part of document.querySelectorAll(".grid, #controls")) small.document.body.append(part);
+        },
         openChat: () => toggleChat(true),
         closeChat: () => toggleChat(false),
         say,

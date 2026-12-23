@@ -191,7 +191,9 @@ function share(tab, meetTab) {
       let streamId;
       try {
         streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id, consumerTabId: meetTab.id });
-      } catch {
+      } catch (err) {
+        // Chrome gives a tab away only once at a time.
+        if (/active stream/i.test((err && err.message) || "")) return fail("This tab is already being shared. To start again, stop sharing in Meet first.");
         return fail("Chrome can't share this page. Pages like New Tab and Settings are off limits.");
       }
 

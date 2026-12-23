@@ -722,6 +722,23 @@ kbd {
   text-decoration-color: currentColor;
 }
 
+/* Windows' contrast themes: keep the small pictures as drawn, and mark what is switched on. */
+@media (forced-colors: active) {
+  .preview,
+  .demo,
+  .switch,
+  .switch::after {
+    forced-color-adjust: none;
+  }
+  .master,
+  .tile[aria-checked="true"] {
+    forced-color-adjust: none;
+    border: 1px solid Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .demo-top,
   .demo-tile,

@@ -189,6 +189,19 @@ test.describe("turning clean view on and off", () => {
     await expect.poll(() => toolbarTitle(worker)).toBe(TITLE_OFF);
   });
 
+  test("a call that moves into Meet's floating window is not taken for one that ended", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    await expect.poll(() => view(meet).then((v) => v.playing)).toBe(true);
+    // Chrome opens such a window only right after a click.
+    await meet.evaluate(() => addEventListener("click", () => window.fake.floatCall().then(() => (window.floats = true)), { once: true }));
+    await meet.mouse.click(300, 300);
+    await expect.poll(() => meet.evaluate(() => window.floats)).toBe(true);
+    await expect.poll(() => view(meet).then((v) => v.waiting)).toBe(true);
+    await meet.waitForTimeout(4500); // longer than it takes to call it over
+    expect((await view(meet)).on).toBe(true);
+    expect(await noteText(meet)).toBe(null);
+  });
+
   test("on Meet's front page it says to join a call instead of covering the page", async ({ browserKit, worker }) => {
     const page = browserKit.page;
     await page.goto("https://meet.google.com/");
@@ -546,6 +559,16 @@ test.describe("keeping the people in the call on screen", () => {
     await expect.poll(() => people(page).then((list) => list.find((p) => p.name === "Zoe"))).toEqual({ name: "Zoe", stream: null, picture: false, text: "Z" });
     await fake(page, "startCam"); // ...and on again
     await expect.poll(() => people(page).then((list) => list.filter((p) => p.name === "Zoe"))).toEqual([{ name: "Zoe", stream: await fake(page, "id", "cam"), picture: false, text: "" }]);
+  });
+
+  test("a name that starts with an emoji keeps it whole", async ({ meet, worker }) => {
+    await meet.evaluate(() => {
+      window.fake.stopCam();
+      document.querySelector("#zoe .name").textContent = "\u{1F469}\u200D\u{1F4BB} Zoe"; // one emoji, made of three characters
+    });
+    await turnOn(meet, worker);
+    await meet.keyboard.press("v");
+    await expect.poll(() => view(meet).then((v) => v.people.map((p) => p.text))).toEqual(["\u{1F469}\u200D\u{1F4BB}"]);
   });
 
   test("the bubbles never cover the picture", async ({ browserKit, worker }) => {
@@ -936,7 +959,9 @@ test.describe("picture controls", () => {
 
   test("a control reached with the keyboard is never invisible", async ({ meet, worker }) => {
     await turnOn(meet, worker);
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(PANEL.left); // the chat has opened
     await meet.keyboard.press("c");
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(1280);
     await expect.poll(() => view(meet).then((v) => v.awake), { timeout: 9000 }).toBe(false);
     await meet.keyboard.press("Tab");
     expect(await focused(meet)).toBe("bar: Leave clean view");
@@ -965,6 +990,18 @@ test.describe("picture controls", () => {
     expect(v.fontFamily).toMatch(/^"?Clean View Bricolage/);
     expect(v.titleColor).toBe("rgb(243, 245, 248)");
     expect(v.toastColor).toBe("rgb(243, 245, 248)");
+  });
+
+  test("in a Windows contrast theme it stays black, and shows what is on", async ({ meet, worker }) => {
+    await meet.emulateMedia({ forcedColors: "active" });
+    await turnOn(meet, worker);
+    const look = () =>
+      meet.evaluate(() => {
+        const root = document.getElementById("meet-clean-view").shadowRoot;
+        const paint = (selector) => getComputedStyle(root.querySelector(selector)).backgroundColor;
+        return { stage: paint(".stage"), on: paint('.btn[aria-pressed="true"]') !== paint('.btn[aria-pressed="false"]') };
+      });
+    await expect.poll(look).toEqual({ stage: "rgb(0, 0, 0)", on: true });
   });
 
   test("the bundled font loads even under a strict page policy", async ({ meet, worker }) => {
@@ -1333,6 +1370,16 @@ test.describe("sharing a tab without Chrome's bar", () => {
     await meet.goto(MEET_URL + "?cam&iconpresent");
     await shareMovie(browserKit, extensionId, worker);
     await expect.poll(() => presented(meet).then((p) => p && typeof p === "object")).toBe(true); // nobody clicked it
+  });
+
+  test("a tab that is already shared says so", async ({ browserKit, extensionId, meet, worker }) => {
+    await fake(meet, "stopShare");
+    await shareMovie(browserKit, extensionId, worker);
+    await expect.poll(() => presented(meet).then((p) => p && typeof p === "object")).toBe(true);
+    const again = await openPopup(browserKit.context, extensionId, await otherTabId(worker));
+    await again.getByRole("button", { name: "Share this tab to Meet" }).click();
+    await expect(again.getByText("This tab is already being shared. To start again, stop sharing in Meet first.")).toBeVisible();
+    await expect(again.getByRole("button", { name: "Share this tab to Meet" })).toBeEnabled();
   });
 
   test("stopping the share cleans up", async ({ browserKit, extensionId, meet, worker }) => {

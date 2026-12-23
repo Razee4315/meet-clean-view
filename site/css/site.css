@@ -377,7 +377,7 @@ kbd {
 .panel { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; margin-top: 10px; transition: opacity 0.5s; }
 .panel[data-off] { opacity: 0.5; }
 .tile { display: flex; align-items: center; gap: 11px; height: 42px; padding: 0 9px 0 15px; border-radius: 12px; background: transparent; color: #cfcfd6; font-size: 0.9688rem; font-weight: 520; letter-spacing: -0.008em; transition: background-color 0.35s, color 0.35s, transform 0.6s var(--ease); }
-.tile span { flex: 1; min-width: 0; }
+.tile span { flex: 1; min-width: 0; line-height: 1.15; }
 .tile svg { width: 19px; height: 19px; }
 .tile kbd { margin: 0; }
 .tile[aria-checked="true"] { background: var(--paper); color: var(--ink); }

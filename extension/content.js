@@ -77,6 +77,7 @@
       position: absolute;
       inset: 0;
       pointer-events: none;
+      forced-color-adjust: none; /* a dark room stays dark in Windows' contrast themes, and what is on stays marked */
       animation: dim 0.16s ease-out both;
     }
     .frame.leaving { animation: lift 0.16s ease-in both; }
@@ -636,6 +637,12 @@
     return ((label && label.textContent) || (picture && picture.alt) || "").trim().slice(0, 40);
   }
 
+  // The first letter of a name, or the whole emoji if it starts with one.
+  function initialOf(name) {
+    const [first] = new Intl.Segmenter().segment(name);
+    return first.segment.toUpperCase();
+  }
+
   function findPeople(list) {
     const people = [];
     const seen = new Set();
@@ -776,8 +783,9 @@
           bubble.node.replaceChildren(bubble.image);
         }
         if (bubble.image.src !== person.image) bubble.image.src = person.image;
-      } else if (bubble.node.textContent !== person.name[0].toUpperCase()) {
-        bubble.node.textContent = person.name[0].toUpperCase(); // no picture: the first letter of the name
+      } else {
+        const initial = initialOf(person.name); // no picture
+        if (bubble.node.textContent !== initial) bubble.node.textContent = initial;
       }
     }
 
@@ -887,10 +895,12 @@
 
   // The call is over once the hang-up button, seen earlier, has been gone for a
   // while and nothing is playing any more. Where the button was never found,
-  // this never says so.
+  // this never says so. Meet can also move the whole call into a small floating
+  // window, by itself when you look at another tab: that is not the end of it.
   function callIsOver() {
-    if (findHangUp()) {
-      ui.wasInCall = true;
+    const floating = window.documentPictureInPicture && window.documentPictureInPicture.window;
+    if (findHangUp() || floating || document.visibilityState !== "visible") {
+      if (callBarMark) ui.wasInCall = true;
       ui.goneSince = 0;
       return false;
     }
