@@ -282,6 +282,11 @@
         }
       }
       if (want.has("oddpresent")) $("present").setAttribute("aria-label", "Teilen"); // a label clean view can't recognise
+      // The share button in another language, told apart only by the name of its icon.
+      if (want.has("iconpresent")) {
+        $("present").setAttribute("aria-label", "Bildschirm teilen");
+        $("present").append(Object.assign(document.createElement("i"), { textContent: "computer_arrow_up" }));
+      }
       $("present").addEventListener("click", present);
 
       window.fake = {

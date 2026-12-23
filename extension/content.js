@@ -28,6 +28,9 @@
   const INTRO_TIMES = 3; // how many times the "how to get back" tip is shown
   const MAX_PEOPLE = 5; // bubbles shown at once; the rest become a "+2"
   const FACE_GAP = 10; // space around the bubbles
+  const MOST_ZOOM = 6; // how far you can zoom into the shared screen
+  const ZOOM_STEP = 1.25; // one press of + or -
+  const PAN_STEP = 0.12; // one press of an arrow key, as a part of the window
 
   const EVENT_ID = "clean-view:share-id";
   const EVENT_STATE = "clean-view:share-state";
@@ -102,17 +105,29 @@
     }
     .stage.awake { cursor: default; }
 
-    /* --room-top and --room-right: space kept free of the picture for the people bubbles. */
-    .screen {
+    /* --room-top and --room-right: space kept free of the picture for the people bubbles.
+       The box clips the picture, so zooming in never pushes it under them. */
+    .view {
       position: absolute;
       top: var(--room-top, 0px);
       left: 0;
       width: calc(100% - var(--room-right, 0px));
       height: calc(100% - var(--room-top, 0px));
+      overflow: hidden;
+    }
+    .screen {
+      display: block;
+      width: 100%;
+      height: 100%;
       object-fit: contain;
       background: #000;
+      transform-origin: 0 0;
       animation: part 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both;
     }
+    .screen.gliding { transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .stage.zoomed { touch-action: none; }
+    .stage.zoomed.awake { cursor: grab; }
+    .stage.zoomed.held { cursor: grabbing; }
     .stage.fill .screen { object-fit: cover; }
     .stage.waiting .screen { visibility: hidden; }
 
@@ -324,6 +339,7 @@
       .back-text { display: none; }
     }
     @container (max-width: 470px) {
+      .btn.zoom { display: none; }
       .dock { gap: 3px; padding: 6px; }
       .btn { width: 40px; height: 40px; border-radius: 14px; }
       .btn.back { width: 40px; }
@@ -339,7 +355,7 @@
 
     @media (prefers-reduced-motion: reduce) {
       .frame, .screen, .unlit, .person { animation: none; }
-      .stage, .dock, .toast, .tip, .btn { transition: none; }
+      .stage, .dock, .toast, .tip, .btn, .screen.gliding { transition: none; }
     }
   `;
 
@@ -390,11 +406,15 @@
     fit: [SCREEN, "*M8 9h8v6H8z"],
     next: ["M17 2.5l3.5 3.5L17 9.5", "M3.5 11V9a3 3 0 0 1 3-3h14", "M7 21.5L3.5 18 7 14.5", "M20.5 13v2a3 3 0 0 1-3 3h-14"],
     pip: [SCREEN, "*M12 11.5h6.5v5H12z"],
+    zoom: ["M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z", "M15.3 15.3L20.5 20.5", "M10.5 7.8v5.4", "M7.8 10.5h5.4"],
+    unzoom: ["M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13z", "M15.3 15.3L20.5 20.5", "M7.8 10.5h5.4"],
     expand: ["M3.5 9V5.5a2 2 0 0 1 2-2H9", "M15 3.5h3.5a2 2 0 0 1 2 2V9", "M20.5 15v3.5a2 2 0 0 1-2 2H15", "M9 20.5H5.5a2 2 0 0 1-2-2V15"],
     shrink: ["M9 3.5V7a2 2 0 0 1-2 2H3.5", "M20.5 9H17a2 2 0 0 1-2-2V3.5", "M15 20.5V17a2 2 0 0 1 2-2h3.5", "M3.5 15H7a2 2 0 0 1 2 2v3.5"],
   };
 
-  const KEYS = { escape: "exit", f: "fullscreen", z: "fit", n: "next", p: "pip", c: "chat", b: "controls", v: "people" };
+  const KEYS = { escape: "exit", f: "fullscreen", z: "fit", n: "next", p: "pip", c: "chat", b: "controls", v: "people", "+": "zoomIn", "=": "zoomIn", "-": "zoomOut", 0: "zoomReset" };
+  // Only while zoomed in; otherwise the arrow keys are left alone.
+  const ARROWS = { arrowleft: [1, 0], arrowright: [-1, 0], arrowup: [0, 1], arrowdown: [0, -1] };
 
   const fullscreenQuery = window.matchMedia("(display-mode: fullscreen)");
 
@@ -411,6 +431,9 @@
   let lastLayout = "";
   let callBarMark = null;
   let callBarSearched = 0;
+  let zoom = { k: 1, x: 0, y: 0 }; // how far in, and how far the picture is moved, in pixels
+  let hold = null; // the picture being dragged
+  let awakeLock = null; // keeps the display from going dark
   let introShown = INTRO_TIMES; // until the saved count has been read, assume the tip is not needed
   const captured = new WeakMap();
 
@@ -764,6 +787,7 @@
   }
 
   function show(video) {
+    if (video !== source) zoomTo(1);
     source = video;
     const stream = video ? streamFor(video) : null;
     if (ui.video.srcObject !== stream) {
@@ -928,7 +952,7 @@
       node.style.right = right + "px";
       node.style.bottom = bottom + "px";
     }
-    setTimeout(seatPeople, 260); // once the stage has glided to its new size
+    setTimeout(() => (seatPeople(), drawZoom()), 260); // once the stage has glided to its new size
 
     const [above, below, beside] = ui.curtains;
     if (!chat) {
@@ -1032,6 +1056,98 @@
     ui.video.requestPictureInPicture().catch(() => toast("Pop out isn't available here"));
   }
 
+  // ---- zooming in on the shared screen --------------------------------------------
+  //
+  // Small text in somebody's editor or spreadsheet is hard to read. This makes only
+  // your own copy of the picture larger. x and y keep whatever is under the mouse in place.
+
+  function drawZoom(glide) {
+    if (!ui) return;
+    const box = ui.view;
+    zoom.x = Math.min(0, Math.max(box.clientWidth * (1 - zoom.k), zoom.x)); // never past an edge
+    zoom.y = Math.min(0, Math.max(box.clientHeight * (1 - zoom.k), zoom.y));
+    const zoomed = zoom.k > 1;
+    ui.video.classList.toggle("gliding", !!glide);
+    ui.video.style.transform = zoomed ? `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.k})` : "";
+    if (ui.stage.classList.contains("zoomed") === zoomed) return;
+    ui.stage.classList.toggle("zoomed", zoomed);
+    relabel(ui.zoom, zoomed ? "unzoom" : "zoom", zoomed ? "Show it all" : "Zoom in", zoomed);
+    ui.zoom.querySelector(".key").textContent = zoomed ? "0" : "+";
+  }
+
+  // at: the point of the window that should stay where it is; the middle if there is none.
+  function zoomTo(k, at, glide) {
+    if (!ui) return;
+    const box = ui.view.getBoundingClientRect();
+    const x = at ? at.x - box.left : box.width / 2;
+    const y = at ? at.y - box.top : box.height / 2;
+    const next = Math.min(MOST_ZOOM, Math.max(1, k));
+    const to = next < 1.02 ? 1 : next;
+    zoom = { k: to, x: x - ((x - zoom.x) * to) / zoom.k, y: y - ((y - zoom.y) * to) / zoom.k };
+    drawZoom(glide);
+  }
+
+  function zoomBy(factor) {
+    if (!ui.video.srcObject) return toast("Nothing to zoom into yet");
+    zoomTo(zoom.k * factor, null, true);
+    toast(zoom.k > 1 ? `${Math.round(zoom.k * 100)}%` : "Showing the whole picture", 1100);
+  }
+
+  function pan(dx, dy, glide) {
+    zoom.x += dx;
+    zoom.y += dy;
+    drawZoom(glide);
+  }
+
+  // Ctrl and the mouse wheel, or two fingers pinching on a touchpad, which Chrome reports the same way.
+  function onWheel(e) {
+    if (!ui || !e.ctrlKey || !ui.video.srcObject || e.target.closest(".dock")) return;
+    e.preventDefault();
+    const pixels = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+    zoomTo(zoom.k * Math.exp(-Math.max(-60, Math.min(60, pixels)) * 0.01), { x: e.clientX, y: e.clientY });
+  }
+
+  function onHold(e) {
+    if (zoom.k <= 1 || e.button !== 0 || e.target.closest(".dock")) return;
+    hold = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    ui.stage.setPointerCapture(e.pointerId);
+    ui.stage.classList.add("held");
+  }
+
+  function onDrag(e) {
+    if (!hold || e.pointerId !== hold.id) return;
+    pan(e.clientX - hold.x, e.clientY - hold.y);
+    hold.x = e.clientX;
+    hold.y = e.clientY;
+  }
+
+  function onLetGo() {
+    hold = null;
+    if (ui) ui.stage.classList.remove("held");
+  }
+
+  // ---- keeping the display on --------------------------------------------------------
+
+  // Somebody watching does not touch the mouse, and the display would go dark. Chrome takes the
+  // lock away whenever the tab is hidden, so it is asked for again when the tab comes back.
+  async function keepAwake() {
+    if (!ui || awakeLock || document.visibilityState !== "visible" || !navigator.wakeLock) return;
+    try {
+      const lock = await navigator.wakeLock.request("screen");
+      if (!ui || awakeLock) return void lock.release();
+      awakeLock = lock;
+      lock.addEventListener("release", () => {
+        if (awakeLock === lock) awakeLock = null;
+      });
+    } catch {} // saving power, or not allowed here: the display then behaves as usual
+  }
+
+  function letSleep() {
+    const lock = awakeLock;
+    awakeLock = null;
+    if (lock) lock.release().catch(() => {});
+  }
+
   const ACTIONS = {
     exit: () => disable(),
     fullscreen: () => change({ fullscreen: !fullscreenQuery.matches }),
@@ -1049,6 +1165,12 @@
     people: () => change({ people: !settings.people }, true),
     next: nextVideo,
     pip: togglePopOut,
+    zoom: () => (zoom.k > 1 ? ACTIONS.zoomReset() : zoomBy(2)),
+    zoomIn: () => zoomBy(ZOOM_STEP),
+    zoomOut: () => zoomBy(1 / ZOOM_STEP),
+    zoomReset: () => {
+      if (zoom.k > 1) zoomBy(1 / zoom.k);
+    },
   };
 
   // ---- showing and hiding the controls ---------------------------------------
@@ -1089,11 +1211,17 @@
   function onKeyDown(e) {
     if (!ui || e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+D etc. still reach Meet
     if (isTyping(e)) return; // typing in Meet's chat
-    const action = KEYS[(e.key || "").toLowerCase()];
-    if (!action) return;
+    const key = (e.key || "").toLowerCase();
+    const arrow = zoom.k > 1 ? ARROWS[key] : null;
+    const action = KEYS[key];
+    if (!action && !arrow) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (e.repeat) return;
+    if (arrow) {
+      pan(arrow[0] * ui.view.clientWidth * PAN_STEP, arrow[1] * ui.view.clientHeight * PAN_STEP, true);
+      return;
+    }
+    if (e.repeat && !/^zoom(In|Out)$/.test(action)) return;
     if (action !== "exit") wake();
     ACTIONS[action]();
   }
@@ -1137,7 +1265,9 @@
     for (const node of [...curtains, ...corners]) node.hidden = true;
     const stage = el("div", "stage waiting");
 
+    const view = el("div", "view");
     const video = el("video", "screen");
+    view.append(video);
     video.muted = true; // Meet keeps playing the sound; this copy is picture only.
     video.autoplay = true;
     video.playsInline = true;
@@ -1172,14 +1302,17 @@
     faces.append(more);
     const fit = button("fit", "fill", "Fill the screen", "Z");
     const next = button("next", "next", "Next video", "N");
+    const zoomer = button("zoom", "zoom", "Zoom in", "+");
+    zoomer.classList.add("zoom");
+    zoomer.setAttribute("aria-pressed", "false");
     const pip = button("pip", "pip", "Pop out", "P");
     const fullscreen = button("fullscreen", "expand", "Full screen", "F");
     pip.setAttribute("aria-pressed", "false");
     next.hidden = true;
     pip.hidden = !document.pictureInPictureEnabled;
 
-    dock.append(back, el("span", "sep"), chat, people, controls, el("span", "sep"), fit, next, pip, fullscreen);
-    stage.append(video, empty, faces, toastBox, dock);
+    dock.append(back, el("span", "sep"), chat, people, controls, el("span", "sep"), zoomer, fit, next, pip, fullscreen);
+    stage.append(view, empty, faces, toastBox, dock);
     frame.append(cover, ...curtains, ...corners, stage);
     root.append(frame);
 
@@ -1189,6 +1322,11 @@
       if (btn && ACTIONS[btn.dataset.action]) ACTIONS[btn.dataset.action]();
     });
     stage.addEventListener("pointermove", onPointerMove);
+    stage.addEventListener("wheel", onWheel, { passive: false });
+    stage.addEventListener("pointerdown", onHold);
+    stage.addEventListener("pointermove", onDrag);
+    stage.addEventListener("pointerup", onLetGo);
+    stage.addEventListener("pointercancel", onLetGo);
     stage.addEventListener("dblclick", (e) => {
       if (!e.target.closest(".dock")) ACTIONS.fullscreen();
     });
@@ -1196,7 +1334,7 @@
     video.addEventListener("leavepictureinpicture", () => relabel(pip, "pip", "Pop out", false));
 
     return {
-      host, root, frame, cover, curtains, corners, stage, video, toast: toastBox, dock, chat, controls, people, fit, next, pip, fullscreen,
+      host, root, frame, cover, curtains, corners, stage, view, video, toast: toastBox, dock, chat, controls, people, zoom: zoomer, fit, next, pip, fullscreen,
       faces, more, persons: new Map(), peopleCount: 0, seat: "", // the bubbles for the other people in the call
       chatShown: false, // Meet's chat is on screen right now
       panelOpen: null, // Meet's side panel was open at the last look (null: not looked yet)
@@ -1210,12 +1348,15 @@
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 
     ui = build();
+    zoom = { k: 1, x: 0, y: 0 };
     lastLayout = "";
     applySettings();
     document.documentElement.append(ui.host);
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("resize", layout);
     fullscreenQuery.addEventListener("change", onFullscreenChange);
+    document.addEventListener("visibilitychange", keepAwake);
+    keepAwake();
 
     tickTimer = setInterval(tick, TICK_MS);
     layoutTimer = setInterval(layout, LAYOUT_MS);
@@ -1250,6 +1391,9 @@
     window.removeEventListener("keydown", onKeyDown, true);
     window.removeEventListener("resize", layout);
     fullscreenQuery.removeEventListener("change", onFullscreenChange);
+    document.removeEventListener("visibilitychange", keepAwake);
+    letSleep();
+    hold = null;
 
     if (root.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
 
@@ -1275,6 +1419,7 @@
       chatShown: !!(ui && ui.chatShown),
       peopleCount: ui ? ui.peopleCount : 0,
       fullscreen: fullscreenQuery.matches,
+      awake: !!awakeLock,
       inCall: /^\/[a-z]{3,}-[a-z]{3,}-[a-z]{3,}/.test(location.pathname),
     };
   }
@@ -1315,6 +1460,18 @@
     else if (what === "ended") note("");
   }
 
+  // Meet's own button that starts sharing. In English it is found by its label; in other languages by
+  // its icon, which Meet writes as a word, in the row of buttons along the bottom.
+  function findShareButton() {
+    const labelled = document.querySelector('button[aria-label="Share screen"], button[aria-label="Present now"]');
+    if (labelled) return labelled;
+    const low = window.innerHeight * 0.6;
+    const mark = [...document.querySelectorAll("button i, button span")].find(
+      (n) => n.childElementCount === 0 && /^(computer_arrow_up|present_to_all|screen_share)$/.test(n.textContent.trim()) && n.getBoundingClientRect().top > low
+    );
+    return mark ? mark.closest("button") : null;
+  }
+
   // Hand the captured tab to the Meet page and wait until it holds it.
   function receiveShare(id) {
     return new Promise((resolve) => {
@@ -1338,7 +1495,7 @@
       if (result.ok) {
         note("Ready. Click Share screen in Meet: it starts straight away, with no Chrome bar.");
         // Start it for the user when Meet's button can be found.
-        const present = document.querySelector('button[aria-label="Share screen"], button[aria-label="Present now"]');
+        const present = findShareButton();
         if (present) present.click();
       }
       return result;

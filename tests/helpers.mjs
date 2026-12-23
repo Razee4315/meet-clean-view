@@ -114,6 +114,14 @@ export function otherTabId(worker) {
   });
 }
 
+// What the page script says about itself: the same answer the menu gets.
+export function pageState(worker) {
+  return worker.evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ url: "https://meet.google.com/*" });
+    return chrome.tabs.sendMessage(tab.id, { type: "get" });
+  });
+}
+
 export function toolbarTitle(worker) {
   return worker.evaluate(async () => {
     const [tab] = await chrome.tabs.query({ url: "https://meet.google.com/*" });
@@ -157,6 +165,12 @@ export function view(page) {
       streamId: video.srcObject ? video.srcObject.id : null,
       playing: video.videoWidth > 0 && !video.paused,
       objectFit: getComputedStyle(video).objectFit,
+      // How far the picture is zoomed in, and the box that clips it.
+      zoom: Math.round(new DOMMatrix(getComputedStyle(video).transform).a * 100) / 100,
+      clip: (() => {
+        const b = root.querySelector(".view").getBoundingClientRect();
+        return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+      })(),
       width: box.width,
       height: box.height,
       stage: { left: stageBox.left, top: stageBox.top, right: stageBox.right, bottom: stageBox.bottom },

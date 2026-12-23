@@ -11,6 +11,7 @@ import {
   view,
   topAt,
   noteText,
+  pageState,
   MEET_URL,
   OTHER_URL,
 } from "./helpers.mjs";
@@ -807,6 +808,114 @@ test.describe("picture controls", () => {
   });
 });
 
+test.describe("zooming in on the shared screen", () => {
+  // Clean view with the picture alone in the window: 1280 x 720, no chat.
+  const alone = async (meet, worker) => {
+    await turnOn(meet, worker);
+    await expect.poll(() => view(meet).then((v) => v.playing)).toBe(true);
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(PANEL.left);
+    await meet.keyboard.press("c");
+    await expect.poll(() => view(meet).then((v) => v.stage.right)).toBe(1280);
+  };
+  const zoom = (meet) => view(meet).then((v) => v.zoom);
+
+  test("+ and - zoom, 0 shows it all again", async ({ meet, worker }) => {
+    await alone(meet, worker);
+    await meet.keyboard.press("+");
+    await expect.poll(() => zoom(meet)).toBe(1.25);
+    expect((await view(meet)).toast).toBe("125%");
+    await meet.keyboard.press("=");
+    await expect.poll(() => zoom(meet)).toBe(1.56);
+    await meet.keyboard.press("-");
+    await expect.poll(() => zoom(meet)).toBe(1.25);
+    await meet.keyboard.press("0");
+    await expect.poll(() => zoom(meet)).toBe(1);
+    expect((await view(meet)).toast).toBe("Showing the whole picture");
+    await meet.keyboard.press("-"); // never smaller than the window
+    await expect.poll(() => zoom(meet)).toBe(1);
+    for (let i = 0; i < 14; i++) await meet.keyboard.press("+");
+    await expect.poll(() => zoom(meet)).toBe(6); // and there is an end to it
+  });
+
+  test("Ctrl and the wheel zoom in on the spot under the mouse", async ({ meet, worker }) => {
+    await alone(meet, worker);
+    await meet.mouse.move(960, 180);
+    const before = (await view(meet)).picture;
+    const spot = (p) => [(960 - p.left) / (p.right - p.left), (180 - p.top) / (p.bottom - p.top)];
+    await meet.keyboard.down("Control");
+    for (let i = 0; i < 3; i++) await meet.mouse.wheel(0, -50);
+    await meet.keyboard.up("Control");
+    await expect.poll(() => zoom(meet)).toBeGreaterThan(4);
+    const after = (await view(meet)).picture;
+    expect(spot(after)[0]).toBeCloseTo(spot(before)[0], 2);
+    expect(spot(after)[1]).toBeCloseTo(spot(before)[1], 2);
+    expect(await meet.evaluate(() => window.devicePixelRatio)).toBe(1); // the page itself did not zoom
+
+    await meet.mouse.wheel(0, 400); // the wheel alone does nothing
+    expect((await view(meet)).picture).toEqual(after);
+  });
+
+  test("a zoomed picture is dragged and moved with the arrow keys, and stops at its edges", async ({ meet, worker }) => {
+    await alone(meet, worker);
+    await meet.keyboard.press("ArrowLeft"); // not zoomed: left to Meet
+    expect((await view(meet)).picture.left).toBe(0);
+
+    await meet.mouse.move(640, 300);
+    await meet.getByRole("button", { name: "Zoom in" }).click();
+    await expect.poll(() => view(meet).then((v) => v.picture)).toEqual({ left: -640, top: -360, right: 1920, bottom: 1080 });
+
+    await meet.mouse.move(640, 300);
+    await meet.mouse.down();
+    await meet.mouse.move(740, 350, { steps: 4 });
+    await expect.poll(() => view(meet).then((v) => v.picture.left)).toBe(-540);
+    expect((await view(meet)).picture.top).toBe(-310);
+    await meet.mouse.move(1270, 700, { steps: 4 });
+    await meet.mouse.up();
+    await expect.poll(() => view(meet).then((v) => v.picture.top)).toBe(0); // the edge, not past it
+
+    await meet.keyboard.press("ArrowDown");
+    await expect.poll(() => view(meet).then((v) => v.picture.top)).toBeLessThan(-80);
+    await meet.mouse.move(600, 320);
+    await meet.getByRole("button", { name: "Show it all" }).click();
+    await expect.poll(() => zoom(meet)).toBe(1);
+  });
+
+  test("a zoomed picture never runs under the people bubbles", async ({ meet, worker }) => {
+    await alone(meet, worker);
+    await meet.keyboard.press("v");
+    await expect.poll(() => view(meet).then((v) => v.bubbles.length)).toBe(1);
+    await meet.keyboard.press("+");
+    await meet.keyboard.press("+");
+    await expect.poll(() => zoom(meet)).toBe(1.56);
+    const { bubbles, clip } = await view(meet);
+    for (const b of bubbles) expect(b.left >= clip.right || b.bottom <= clip.top).toBe(true);
+  });
+
+  test("another video, or turning clean view on again, starts from the whole picture", async ({ meet, worker }) => {
+    await alone(meet, worker);
+    await meet.keyboard.press("+");
+    await expect.poll(() => zoom(meet)).toBe(1.25);
+    await meet.keyboard.press("n");
+    await expect.poll(() => zoom(meet)).toBe(1);
+    await meet.keyboard.press("+");
+    await meet.keyboard.press("Escape");
+    await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
+    await turnOn(meet, worker);
+    expect(await zoom(meet)).toBe(1);
+  });
+});
+
+test.describe("keeping the display on", () => {
+  test("the display stays awake while clean view is on, and only then", async ({ meet, worker }) => {
+    await meet.bringToFront();
+    await turnOn(meet, worker);
+    await expect.poll(() => pageState(worker).then((s) => s.awake)).toBe(true);
+    await meet.keyboard.press("Escape");
+    await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
+    expect((await pageState(worker)).awake).toBe(false);
+  });
+});
+
 test.describe("the menu on the toolbar icon", () => {
   const sw = (popup, name) => popup.getByRole("switch", { name, exact: true });
   // How tall the menu is. The test opens it in a tab, which is taller than the menu itself.
@@ -1017,6 +1126,13 @@ test.describe("sharing a tab without Chrome's bar", () => {
     await meet.locator("#present").click();
     await expect.poll(() => presented(meet).then((p) => p && typeof p === "object")).toBe(true);
     await expect.poll(() => noteText(meet)).toBe("Sharing your tab. Chrome's sharing bar stays away.");
+  });
+
+  test("Meet's button is found by its icon when the label is in another language", async ({ browserKit, extensionId, worker }) => {
+    const meet = browserKit.page;
+    await meet.goto(MEET_URL + "?cam&iconpresent");
+    await shareMovie(browserKit, extensionId, worker);
+    await expect.poll(() => presented(meet).then((p) => p && typeof p === "object")).toBe(true); // nobody clicked it
   });
 
   test("stopping the share cleans up", async ({ browserKit, extensionId, meet, worker }) => {
