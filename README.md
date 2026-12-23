@@ -142,7 +142,7 @@ The automated tests load the real extension into Chromium and open a stand-in Me
 
 They do **not** join a real Google Meet call, because that needs a signed-in Google account and a second person. These parts depend on the real Meet page and are the ones to check in a real call:
 
-- Finding Meet's chat panel and button row. Clean view looks for their shape (a tall panel on the right with a text field; a wide row at the bottom with the hang-up button) because Meet's internal names change. If the row is not found, a strip of fixed height is kept instead.
+- Finding Meet's chat panel and button row. Clean view looks for their shape (a tall panel on the right with a text field; a wide row at the bottom with the hang-up button) because Meet's internal names change. If the row is not found, a strip of fixed height is kept instead. In languages written from right to left, where Meet is mirrored, the chat is looked for on the left.
 - Noticing that the call is over. Clean view looks for Meet's hang-up button by its icon. Once it has seen the button, and then finds neither the button nor any video for three seconds, it switches off. If it never finds the button, it stays on until you press `Esc`.
 - Opening Meet's chat. Clean view clicks Meet's chat button, which it finds by its English label ("Chat with everyone") or, in other languages, by its icon. If it finds neither, it tells you to open the chat with `Ctrl+Alt+C`.
 - People with the camera off. Clean view looks for the mark Meet puts on each person's tile (`data-participant-id`) and for Google profile pictures outside the chat, and reads the name written beside them. A tile Meet has hidden still counts. If it finds nobody, the browser's console gets one line saying what the page held (counts only).

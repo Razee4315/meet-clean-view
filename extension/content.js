@@ -103,7 +103,7 @@
       cursor: none;
       user-select: none;
       container-type: inline-size;
-      transition: right 0.22s ease, bottom 0.22s ease;
+      transition: left 0.22s ease, right 0.22s ease, bottom 0.22s ease;
     }
     .stage.awake { cursor: default; }
 
@@ -427,6 +427,9 @@
   const CALL_GONE_MS = 3000; // the hang-up button has to be missing this long to say the call is over
   const KEEP_KEYS_MS = 1500; // how long Meet may take to put the cursor in a chat that clean view opened
   const FOCUSABLE = 'a[href], button, input, textarea, select, [tabindex], [contenteditable="true"], [contenteditable=""]';
+
+  // Meet's own keys for its chat, for when it has to be opened by hand.
+  const CHAT_KEYS = /^Mac/.test(navigator.platform) ? "Ctrl + \u2318 + C" : "Ctrl + Alt + C";
 
   const fullscreenQuery = window.matchMedia("(display-mode: fullscreen)");
 
@@ -851,12 +854,16 @@
   // Meet's class names change often and its labels are translated, so these
   // look for shapes instead: the chat is a tall, narrow box on the right that
   // holds a text field; the call buttons are a wide row along the bottom that
-  // holds the hang-up button.
+  // holds the hang-up button. In languages written from right to left (Arabic,
+  // Hebrew, Urdu...) Meet is mirrored, and the chat is on the left.
+
+  const mirrored = () => getComputedStyle(document.body || document.documentElement).direction === "rtl";
 
   function findSidePanel() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const widest = Math.min(620, vw * 0.5);
+    const onLeft = mirrored();
     const fields = document.querySelectorAll('textarea, [contenteditable="true"], [contenteditable=""], input[type="text"], input:not([type])');
     for (const field of fields) {
       const own = field.getBoundingClientRect();
@@ -871,10 +878,10 @@
           panelNode = node;
         }
       }
-      if (panel && panel.left >= vw * 0.35 && panel.right <= vw + 1) {
+      if (panel && (onLeft ? panel.right <= vw * 0.65 && panel.left >= -1 : panel.left >= vw * 0.35 && panel.right <= vw + 1)) {
         const top = Math.max(0, Math.round(panel.top));
-        const left = Math.round(panel.left);
-        return { left, top, width: Math.min(vw, Math.round(panel.right)) - left, height: Math.min(vh, Math.round(panel.bottom)) - top, node: panelNode };
+        const left = Math.max(0, Math.round(panel.left));
+        return { left, top, width: Math.min(vw, Math.round(panel.right)) - left, height: Math.min(vh, Math.round(panel.bottom)) - top, node: panelNode, onLeft };
       }
     }
     return null;
@@ -987,7 +994,9 @@
     const bar = settings.controls ? findCallBar() : null;
     const floor = bar ? bar.top : vh;
     let chat = settings.chat ? panel : null;
-    if (chat && chat.left < vw * 0.4) chat = null; // too narrow a window to give up the space
+    // What the chat takes from the window: everything from its inner side to the edge.
+    const taken = chat ? (chat.onLeft ? chat.left + chat.width : vw - chat.left) : 0;
+    if (taken > vw * 0.6) chat = null; // too narrow a window to give up the space
     if (chat) {
       chat.height = Math.min(chat.top + chat.height, floor) - chat.top;
       if (chat.height <= 40) chat = null;
@@ -999,13 +1008,15 @@
     }
 
     ui.open = { chat, floor };
-    const right = chat ? vw - chat.left : 0;
+    const left = chat && chat.onLeft ? taken : 0;
+    const right = chat && !chat.onLeft ? taken : 0;
     const bottom = vh - floor;
-    const key = [vw, vh, right, bottom, chat ? [chat.top, chat.width, chat.height] : ""].join("|");
+    const key = [vw, vh, left, right, bottom, chat ? [chat.top, chat.width, chat.height] : ""].join("|");
     if (key === lastLayout) return;
     lastLayout = key;
 
     for (const node of [ui.cover, ui.stage]) {
+      node.style.left = left + "px";
       node.style.right = right + "px";
       node.style.bottom = bottom + "px";
     }
@@ -1018,9 +1029,11 @@
     }
     const chatRight = chat.left + chat.width;
     const chatBottom = chat.top + chat.height;
-    place(above, chat.left, 0, vw - chat.left, chat.top);
-    place(below, chat.left, chatBottom, vw - chat.left, floor - chatBottom);
-    place(beside, chatRight, chat.top, vw - chatRight, chat.height);
+    const from = chat.onLeft ? 0 : chat.left;
+    place(above, from, 0, taken, chat.top);
+    place(below, from, chatBottom, taken, floor - chatBottom);
+    if (chat.onLeft) place(beside, 0, chat.top, chat.left, chat.height);
+    else place(beside, chatRight, chat.top, vw - chatRight, chat.height);
 
     const r = Math.min(CORNER, chat.width / 2, chat.height / 2);
     const spots = [
@@ -1030,8 +1043,8 @@
       [chatRight - r, chatBottom - r, "0 0"],
     ];
     ui.corners.forEach((node, i) => {
-      const [left, top, centre] = spots[i];
-      place(node, left, top, r, r);
+      const [x, y, centre] = spots[i];
+      place(node, x, y, r, r);
       node.style.background = `radial-gradient(circle at ${centre}, transparent ${r - 0.5}px, #000 ${r}px)`;
     });
   }
@@ -1072,7 +1085,7 @@
       if (key === "fullscreen" && ui) tellBackground({ type: "window", fullscreen: settings.fullscreen });
       if (key === "chat" && settings.chat && ui && !findSidePanel()) {
         const opening = tryOpenChat();
-        if (announce) toast(opening ? "Opening chat" : "Open the chat in Meet with Ctrl + Alt + C");
+        if (announce) toast(opening ? "Opening chat" : "Open the chat in Meet with " + CHAT_KEYS);
         announce = false;
       }
       if (announce && ui) {
@@ -1217,7 +1230,7 @@
       // Chat is switched on but not on screen: bring it up instead of switching it off.
       if (settings.chat && !ui.chatShown) {
         if (findSidePanel()) toast("Make the window wider to fit the chat");
-        else toast(tryOpenChat() ? "Opening chat" : "Open the chat in Meet with Ctrl + Alt + C");
+        else toast(tryOpenChat() ? "Opening chat" : "Open the chat in Meet with " + CHAT_KEYS);
         return;
       }
       change({ chat: !settings.chat }, true);
@@ -1370,6 +1383,7 @@
     host.id = HOST_ID;
     pin(host, {
       all: "initial",
+      direction: "ltr", // "all" leaves this one alone, and Meet is mirrored in some languages
       position: "fixed",
       inset: "0",
       "z-index": "2147483647",
@@ -1577,7 +1591,7 @@
     if (!text) return;
     const host = el("div");
     host.id = NOTE_ID;
-    pin(host, { all: "initial", position: "fixed", inset: "0 0 auto 0", height: "0", "z-index": "2147483647", display: "block" });
+    pin(host, { all: "initial", direction: "ltr", position: "fixed", inset: "0 0 auto 0", height: "0", "z-index": "2147483647", display: "block" });
     const root = host.attachShadow({ mode: "open" });
     root.adoptedStyleSheets = [sheet(NOTE_CSS)];
     const box = el("div", "note");

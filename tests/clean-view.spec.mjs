@@ -345,6 +345,28 @@ test.describe("keeping chat on screen", () => {
     expect(await topAt(page, 1274, 300)).toBe("clean"); // the sliver right of it
   });
 
+  test("in a mirrored Meet (Arabic, Hebrew, Urdu) the chat shows through on the left", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&rtl");
+    await turnOn(page, worker);
+    await expect.poll(() => view(page).then((v) => v.stage)).toEqual({ left: 376, top: 0, right: 1280, bottom: 720 });
+    expect((await view(page)).chatOn).toBe(true);
+    expect(await topAt(page, 196, PANEL.centerY)).toBe("messages");
+    expect(await topAt(page, 800, 300)).toBe("clean");
+    expect(await topAt(page, 196, 4)).toBe("clean"); // above the panel
+    expect(await topAt(page, 196, 700)).toBe("clean"); // Meet's buttons, below it
+    expect(await topAt(page, 6, 300)).toBe("clean"); // the sliver left of it
+
+    // Clean view's own words are English, so its controls still run from left to right.
+    const order = await page.evaluate(() => {
+      const x = (action) => document.getElementById("meet-clean-view").shadowRoot.querySelector(`[data-action="${action}"]`).getBoundingClientRect().left;
+      return x("exit") < x("chat") && x("chat") < x("fullscreen");
+    });
+    expect(order).toBe(true);
+    await page.keyboard.press("c");
+    await expect.poll(() => view(page).then((v) => v.stage)).toEqual({ left: 0, top: 0, right: 1280, bottom: 720 });
+  });
+
   test("you can type in the chat, and letters are not taken as clean view keys", async ({ browserKit, worker }) => {
     const page = browserKit.page;
     await page.goto(MEET_URL + "?share&cam&chat");
@@ -995,6 +1017,7 @@ test.describe("picture controls", () => {
   test("in a Windows contrast theme it stays black, and shows what is on", async ({ meet, worker }) => {
     await meet.emulateMedia({ forcedColors: "active" });
     await turnOn(meet, worker);
+    await expect.poll(() => view(meet).then((v) => v.chatOn)).toBe(true); // one button that is on, to compare with
     const look = () =>
       meet.evaluate(() => {
         const root = document.getElementById("meet-clean-view").shadowRoot;

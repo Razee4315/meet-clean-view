@@ -6,6 +6,8 @@
 const MEET = "https://meet.google.com/";
 const CALL = /^https:\/\/meet\.google\.com\/[a-z]{3,}-[a-z]{3,}-[a-z]{3,}/;
 
+const CHAT_KEYS = /^Mac/.test(navigator.platform) ? "Ctrl + \u2318 + C" : "Ctrl + Alt + C"; // Meet's own
+
 const $ = (id) => document.getElementById(id);
 const isMeet = (url) => typeof url === "string" && url.startsWith(MEET);
 
@@ -50,7 +52,7 @@ function render(state) {
   const chatMissing = on && settings.chat && !state.chatShown;
   let text = `Will show ${list}`;
   if (!on && !state.inCall) text = "Join a call first, then turn it on here";
-  else if (chatMissing) text = "Chat is closed in Meet. Open it with Ctrl + Alt + C";
+  else if (chatMissing) text = `Chat is closed in Meet. Open it with ${CHAT_KEYS}`;
   else if (on && !state.screen) text = "On. Waiting for someone to share their screen";
   else if (on && settings.people && !state.peopleCount) text = `Showing ${list}. Nobody else is in view yet`;
   else if (on) text = `Showing ${list}`;
