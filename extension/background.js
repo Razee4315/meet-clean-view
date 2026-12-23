@@ -50,7 +50,7 @@ async function toggle(tab) {
 // tab that asked for it.
 const savedKey = (windowId) => "window-" + windowId;
 
-async function setFullscreen(windowId, on, onlyIfOurs, tabId) {
+async function setFullscreen(windowId, tabId, { on = false, onlyIfOurs = false, takeOver = false } = {}) {
   const key = savedKey(windowId);
   const win = await chrome.windows.get(windowId);
   const saved = (await chrome.storage.session.get(key))[key];
@@ -58,21 +58,21 @@ async function setFullscreen(windowId, on, onlyIfOurs, tabId) {
     if (win.state !== "fullscreen") {
       await chrome.storage.session.set({ [key]: { state: win.state, tabId } });
       await chrome.windows.update(windowId, { state: "fullscreen" });
+    } else if (takeOver && !saved) {
+      // Updated in the middle of a call: what the window was before is forgotten, but it still has to go back.
+      await chrome.storage.session.set({ [key]: { state: "normal", tabId } });
     }
     return;
   }
+  // The user pressed F11 themselves, or another Meet tab in this window is being watched: leave it alone.
+  if (onlyIfOurs && !(saved && saved.tabId === tabId)) return;
   await chrome.storage.session.remove(key);
   if (win.state !== "fullscreen") return;
-  if (onlyIfOurs && !saved) return; // the user pressed F11 themselves: leave it alone
   await chrome.windows.update(windowId, { state: (saved && saved.state) || "normal" });
 }
 
-// The Meet tab that had the window in full screen is gone, or shows another page now.
-async function giveBackWindow(windowId, tabId) {
-  const key = savedKey(windowId);
-  const saved = (await chrome.storage.session.get(key))[key];
-  if (saved && saved.tabId === tabId) await setFullscreen(windowId, false, true);
-}
+// A Meet tab that may have had the window in full screen is gone, or shows another page now.
+const giveBackWindow = (windowId, tabId) => setFullscreen(windowId, tabId, { onlyIfOurs: true });
 
 // ---- sharing a tab without Chrome's bar ---------------------------------------
 
@@ -138,7 +138,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       if (sender.tab) paint(sender.tab.id, !!msg.on);
       return;
     case "window":
-      if (sender.tab) return answer(setFullscreen(sender.tab.windowId, !!msg.fullscreen, !!msg.onlyIfOurs, sender.tab.id).then(() => ({ ok: true })));
+      if (sender.tab) return answer(setFullscreen(sender.tab.windowId, sender.tab.id, { on: !!msg.fullscreen, onlyIfOurs: !!msg.onlyIfOurs, takeOver: !!msg.takeOver }).then(() => ({ ok: true })));
       return;
 
     // From the popup.

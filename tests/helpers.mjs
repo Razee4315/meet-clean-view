@@ -1,7 +1,7 @@
 // Shared test plumbing: start Chromium with the real extension loaded, and serve
 // a fake Meet page at https://meet.google.com/ so the extension treats it as Meet.
 import { chromium } from "@playwright/test";
-import { cp, mkdtemp, readFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,10 +95,18 @@ export async function launch({ viewport = { width: 1280, height: 720 }, allowCap
 }
 
 // Options for launch that load a second copy of the extension. To a page, the two are
-// what an old and an updated version are: scripts that cannot see each other.
-export async function twoCopies() {
+// what an old and an updated version are: scripts that cannot see each other. The copy is
+// called "older". With { deaf: true } it is like 3.3.0, which does not listen for a newer one.
+export async function twoCopies({ deaf = false } = {}) {
   const copy = path.join(await mkdtemp(path.join(tmpdir(), "clean-view-")), "extension");
-  await cp(EXTENSION_DIR, copy, { recursive: true });
+  await cp(process.env.OLDER_EXTENSION || EXTENSION_DIR, copy, { recursive: true });
+  const change = async (file, from, to) => {
+    const text = await readFile(path.join(copy, file), "utf8");
+    if (!text.includes(from)) throw new Error(`${file} no longer has: ${from}`);
+    await writeFile(path.join(copy, file), text.replace(from, to));
+  };
+  await change("manifest.json", '"name": "Clean View for Google Meet"', '"name": "older"');
+  if (deaf && !process.env.OLDER_EXTENSION) await change("content.js", "document.addEventListener(EVENT_REPLACE, destroy);", "");
   const both = `${EXTENSION_DIR},${copy}`;
   return { extraArgs: [`--disable-extensions-except=${both}`, `--load-extension=${both}`] };
 }

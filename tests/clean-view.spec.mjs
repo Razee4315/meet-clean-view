@@ -155,28 +155,61 @@ test.describe("turning clean view on and off", () => {
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
   });
 
-  test("an updated extension takes over from the copy that is already on the page", async () => {
-    const kit = await launch(await twoCopies());
-    try {
-      await expect.poll(() => kit.context.serviceWorkers().length).toBe(2);
-      const [older, newer] = kit.context.serviceWorkers();
-      const tell = (worker, type) =>
-        worker.evaluate(async (t) => ask((await chrome.tabs.query({ url: "https://meet.google.com/*" }))[0].id, { type: t }), type);
-      const meet = kit.page;
-      await meet.goto(MEET_URL + "?share&cam");
-      expect((await tell(older, "toggle")).on).toBe(true);
-      await meet.bringToFront();
+  for (const deaf of [false, true]) {
+    test(`an updated extension takes over from ${deaf ? "a copy that cannot be told (3.3.0)" : "the copy that is already on the page"}`, async () => {
+      const kit = await launch(await twoCopies({ deaf }));
+      try {
+        await expect.poll(() => kit.context.serviceWorkers().length).toBe(2);
+        const workers = kit.context.serviceWorkers();
+        const names = await Promise.all(workers.map((w) => w.evaluate(() => chrome.runtime.getManifest().name)));
+        const older = workers[names.indexOf("older")];
+        const newer = workers[1 - names.indexOf("older")];
+        const tell = (worker, type) =>
+          worker.evaluate(async (t) => ask((await chrome.tabs.query({ url: "https://meet.google.com/*" }))[0].id, { type: t }), type);
+        // Chat was switched off by choice: the hand-over must not open it, or forget that.
+        for (const worker of workers) await worker.evaluate(() => chrome.storage.local.set({ chat: false }));
+        const meet = kit.page;
+        await meet.goto(MEET_URL + "?share&cam");
+        // Both copies are on the page already; ask() brings the older one back to the front if the newer replaced it.
+        expect((await tell(older, "toggle")).on).toBe(true);
+        await meet.bringToFront();
+        await newer.evaluate(async () => {
+          const [tab] = await chrome.tabs.query({ url: "https://meet.google.com/*" });
+          await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }); // what the menu does after an update
+        });
 
-      // Clean view stays on, once, and its keys go to the new copy only.
-      expect((await tell(newer, "get")).on).toBe(true);
-      await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(1);
-      await meet.keyboard.press("b");
-      await expect.poll(() => view(meet).then((v) => v.controlsOn)).toBe(true);
-      expect((await tell(newer, "toggle")).on).toBe(false);
-      await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
-    } finally {
-      await kit.context.close();
-    }
+        // Clean view stays on, once, and its keys go to the new copy only.
+        await expect.poll(() => tell(newer, "get").then((s) => s.on)).toBe(true);
+        await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(1);
+        await meet.keyboard.press("b");
+        await expect.poll(() => tell(newer, "get").then((s) => s.settings.controls)).toBe(true);
+        await expect.poll(() => view(meet).then((v) => v.controlsOn)).toBe(true);
+        expect(await meet.evaluate(() => window.chatClicks)).toBe(0);
+        expect((await tell(newer, "get")).settings.chat).toBe(false);
+
+        // One Esc leaves, and after that the keys are Meet's again.
+        await meet.keyboard.press("Escape");
+        await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
+        await meet.evaluate(() => (window.keys.length = 0));
+        await meet.keyboard.press("f");
+        expect(await meet.evaluate(() => window.keys)).toContain("f");
+      } finally {
+        await kit.context.close();
+      }
+    });
+  }
+
+  test("the first turn-on uses the saved choices, even right after the script has loaded", async ({ meet, worker }) => {
+    await worker.evaluate(() => chrome.storage.local.set({ chat: false }));
+    await worker.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ url: "https://meet.google.com/*" });
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] }); // as in a tab opened before installing
+      await chrome.tabs.sendMessage(tab.id, { type: "toggle" });
+    });
+    await expect.poll(() => isOn(meet)).toBe(true);
+    await meet.waitForTimeout(500);
+    expect(await meet.evaluate(() => window.chatClicks)).toBe(0);
+    expect((await pageState(worker)).settings.chat).toBe(false);
   });
 
   test("when the call ends, clean view steps aside and says so", async ({ meet, worker }) => {
@@ -501,6 +534,22 @@ test.describe("keeping chat on screen", () => {
     await page.locator("#chat").click(); // a click means: I want to type
     await page.keyboard.type("hello");
     expect(await page.locator("#chat").inputValue()).toBe("hello");
+  });
+
+  test("the cursor does not stay in a chat that has gone out of sight", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&chat");
+    await turnOn(page, worker);
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+    await page.locator("#chat").click();
+    await page.keyboard.type("a draft");
+    await page.mouse.move(300, 300);
+    await page.getByRole("button", { name: "Hide chat" }).click();
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(1280);
+    await expect.poll(() => focused(page)).toBe("BODY");
+    await page.keyboard.press("Enter"); // would have sent the draft to everyone, unseen
+    expect(await page.locator("#messages p").count()).toBe(0);
+    expect(await page.locator("#chat").inputValue()).toBe("a draft");
   });
 
   test("Esc takes the cursor out of the chat, and the next Esc leaves clean view", async ({ browserKit, worker }) => {
@@ -832,6 +881,22 @@ test.describe("picture controls", () => {
     await expect.poll(() => windowState(worker)).toBe("fullscreen");
     await meet.reload();
     await expect.poll(() => windowState(worker)).not.toBe("fullscreen");
+  });
+
+  test("another Meet tab opening in the window does not end full screen", async ({ meet, worker }) => {
+    await turnOn(meet, worker);
+    await meet.keyboard.press("f");
+    await expect.poll(() => windowState(worker)).toBe("fullscreen");
+    const asked = await worker.evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ url: "https://meet.google.com/*" });
+      // The same as the message a Meet page sends when it loads, from a tab that never had the window.
+      await setFullscreen(tab.windowId, tab.id + 1, { onlyIfOurs: true });
+      const other = (await chrome.windows.get(tab.windowId)).state;
+      await setFullscreen(tab.windowId, tab.id, { onlyIfOurs: true });
+      return { other, own: (await chrome.windows.get(tab.windowId)).state };
+    });
+    expect(asked.other).toBe("fullscreen");
+    expect(asked.own).not.toBe("fullscreen");
   });
 
   test("closing the Meet tab while in full screen gives the window back", async ({ meet, worker }) => {
@@ -1284,6 +1349,15 @@ test.describe("the menu on the toolbar icon", () => {
     await expect(popup.getByText("Chat is closed in Meet. Open it with Ctrl + Alt + C")).toBeVisible({ timeout: 4000 });
     await fake(meet, "openChat");
     await expect(popup.getByText("Showing the screen and chat")).toBeVisible({ timeout: 4000 });
+  });
+
+  test("when the window is too small for the chat, the menu does not call it closed", async ({ browserKit, extensionId, worker }) => {
+    const meet = browserKit.page;
+    await meet.goto(MEET_URL + "?share&cam&chat");
+    await turnOn(meet, worker);
+    await meet.setViewportSize({ width: 560, height: 600 });
+    const popup = await openPopup(browserKit.context, extensionId, await meetTabId(worker));
+    await expect(popup.getByText("Make the window wider to fit the chat")).toBeVisible({ timeout: 4000 });
   });
 
   test("when Meet does not answer, the menu says so and offers to reload", async ({ browserKit, extensionId, meet, worker }) => {

@@ -37,6 +37,11 @@
   const oldHost = document.getElementById(HOST_ID);
   const wasOn = !!(oldHost && oldHost.shadowRoot && !oldHost.shadowRoot.querySelector(".leaving"));
   document.dispatchEvent(new Event(EVENT_REPLACE)); // listeners run before this returns
+  // Versions up to 3.3.0 don't listen for that. Their own "Back to Meet" button stops them.
+  if (wasOn && !oldHost.shadowRoot.querySelector(".leaving")) {
+    const back = oldHost.shadowRoot.querySelector('[data-action="exit"]');
+    if (back) back.click();
+  }
 
   const DEFAULTS = {
     chat: true, // keep Meet's chat panel on screen when it is open
@@ -524,16 +529,9 @@
     } catch {}
   }
 
-  // Settings changed since this script started. A change can come in before the
-  // saved settings have been read; what the person just chose then wins.
-  const touched = new Set();
-
   function save(keys) {
     const changed = {};
-    for (const key of keys) {
-      touched.add(key);
-      changed[key] = settings[key];
-    }
+    for (const key of keys) changed[key] = settings[key];
     if (!keys.length) return;
     try {
       chrome.storage.local.set(changed).catch(() => {});
@@ -1014,12 +1012,14 @@
     }
 
     ui.open = { chat, floor };
+    keepCursorOut();
     const left = chat && chat.onLeft ? taken : 0;
     const right = chat && !chat.onLeft ? taken : 0;
     const bottom = vh - floor;
     const key = [vw, vh, left, right, bottom, chat ? [chat.top, chat.width, chat.height] : ""].join("|");
     if (key === lastLayout) return;
     lastLayout = key;
+    keepCursorOut(true); // buttons too: the row they are in may just have gone
 
     for (const node of [ui.cover, ui.stage]) {
       node.style.left = left + "px";
@@ -1314,8 +1314,18 @@
     if (!box.width || !box.height) return false;
     const x = box.left + box.width / 2;
     const { chat, floor } = ui.open;
-    if (box.top >= floor - 1) return true;
+    if (floor < window.innerHeight && box.top >= floor - 1 && box.top < window.innerHeight) return true;
     return !!chat && x > chat.left && x < chat.left + chat.width && box.bottom > chat.top && box.top < chat.top + chat.height;
+  }
+
+  // Is the cursor somewhere it must not be? In a chat that clean view has only just opened (while the
+  // menu is open Chrome does not report the focus moving, so onFocusIn alone would miss it), or in a
+  // part of Meet that has gone out of sight: what is typed there, and Enter, would still reach the call.
+  function keepCursorOut(moved) {
+    const node = document.activeElement;
+    if (!node || node === document.body || node === ui.host) return;
+    const field = node.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName);
+    if ((field && Date.now() < keepKeysUntil) || ((field || moved) && !showsThrough(node))) node.blur();
   }
 
   // The Tab key goes through the whole page, also through Meet's buttons under the black, where a press
@@ -1330,7 +1340,7 @@
     if (showsThrough(node)) return;
     const after = tabbing > 0;
     const seen = [...document.querySelectorAll(FOCUSABLE)].filter(
-      (n) => n !== node && n.tabIndex >= 0 && !n.disabled && node.compareDocumentPosition(n) & (after ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING) && showsThrough(n) && n.checkVisibility()
+      (n) => n !== node && n.tabIndex >= 0 && !n.disabled && node.compareDocumentPosition(n) & (after ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING) && showsThrough(n) && n.checkVisibility({ visibilityProperty: true })
     );
     const buttons = [...ui.dock.querySelectorAll(".btn:not([hidden])")];
     const next = after ? seen[0] || buttons[0] : seen[seen.length - 1] || buttons[buttons.length - 1];
@@ -1496,7 +1506,8 @@
     };
   }
 
-  function enable() {
+  // takeOver: an older copy had clean view on, and this one carries on from there.
+  function enable(takeOver = false) {
     if (ui || NOT_A_CALL.test(location.pathname)) return;
     document.querySelectorAll("#" + HOST_ID).forEach((old) => old.remove());
     const focused = document.activeElement;
@@ -1532,7 +1543,7 @@
     }
 
     tellBackground({ type: "state", on: true });
-    if (settings.fullscreen) tellBackground({ type: "window", fullscreen: true });
+    if (settings.fullscreen) tellBackground({ type: "window", fullscreen: true, takeOver });
   }
 
   function disable() {
@@ -1671,6 +1682,21 @@
   function onMessage(msg, _sender, reply) {
     if (!msg) return;
     switch (msg.type) {
+      case "hook?":
+        reply({ hook: hookIsLoaded() });
+        return;
+      case "share-id":
+        receiveShare(String(msg.id || "")).then(reply);
+        return true;
+      default:
+        // Before the saved choices are known, clean view could open a chat that was switched off.
+        loaded.then(() => answer(msg, reply));
+        return true;
+    }
+  }
+
+  function answer(msg, reply) {
+    switch (msg.type) {
       case "toggle":
         if (ui) disable();
         else {
@@ -1692,12 +1718,8 @@
         reply(state());
         return;
       }
-      case "hook?":
-        reply({ hook: hookIsLoaded() });
-        return;
-      case "share-id":
-        receiveShare(String(msg.id || "")).then(reply);
-        return true;
+      default:
+        reply(null);
     }
   }
 
@@ -1715,16 +1737,14 @@
     chrome.storage.onChanged.addListener(onStored);
   } catch {}
 
-  // Remember choices between calls.
-  try {
-    chrome.storage.local.get({ ...DEFAULTS, introShown: 0 }).then((saved) => {
-      for (const key of Object.keys(DEFAULTS)) if (!touched.has(key)) settings[key] = !!saved[key];
+  // Remember choices between calls. If they can't be read, the defaults do.
+  const loaded = (async () => {
+    try {
+      const saved = await chrome.storage.local.get({ ...DEFAULTS, introShown: 0 });
+      for (const key of Object.keys(DEFAULTS)) settings[key] = !!saved[key];
       introShown = Number(saved.introShown) || 0;
-      applySettings();
-      if (ui && settings.fullscreen) tellBackground({ type: "window", fullscreen: true });
-      if (ui && settings.chat && !findSidePanel()) tryOpenChat();
-    });
-  } catch {}
+    } catch {}
+  })();
 
   // The display font ships with the extension; the system font is the fallback.
   try {
@@ -1737,7 +1757,9 @@
   } catch {}
 
   // A newer copy of this file is here: step aside.
+  let replaced = false;
   function destroy() {
+    replaced = true;
     document.removeEventListener(EVENT_REPLACE, destroy);
     disable();
     note("");
@@ -1750,7 +1772,7 @@
   document.addEventListener(EVENT_REPLACE, destroy);
 
   // A page that has just loaded starts with clean view off, whatever it was before.
-  if (wasOn) enable();
+  if (wasOn) loaded.then(() => replaced || enable(true));
   else {
     tellBackground({ type: "state", on: false });
     tellBackground({ type: "window", fullscreen: false, onlyIfOurs: true });

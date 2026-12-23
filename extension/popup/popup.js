@@ -52,6 +52,7 @@ function render(state) {
   const chatMissing = on && settings.chat && !state.chatShown;
   let text = `Will show ${list}`;
   if (!on && !state.inCall) text = "Join a call first, then turn it on here";
+  else if (chatMissing && state.chatOpen) text = "Make the window wider to fit the chat";
   else if (chatMissing) text = `Chat is closed in Meet. Open it with ${CHAT_KEYS}`;
   else if (on && !state.screen) text = "On. Waiting for someone to share their screen";
   else if (on && settings.people && !state.peopleCount) text = `Showing ${list}. Nobody else is in view yet`;
