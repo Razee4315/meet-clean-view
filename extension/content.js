@@ -6,14 +6,6 @@
 // keep (the chat panel, the call buttons) are simply left uncovered, so they
 // are the real thing and work as usual.
 (() => {
-  // Loading this file twice (for example after the extension updates) replaces
-  // the old copy instead of stacking a second one on top.
-  if (window.__meetCleanView && window.__meetCleanView.destroy) {
-    try {
-      window.__meetCleanView.destroy();
-    } catch {}
-  }
-
   const HOST_ID = "meet-clean-view";
   const NOTE_ID = "meet-clean-view-note";
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -36,6 +28,15 @@
   const EVENT_STATE = "clean-view:share-state";
   const EVENT_PING = "clean-view:ping";
   const EVENT_PONG = "clean-view:pong";
+  const EVENT_REPLACE = "clean-view:replace"; // a newer copy of this file has arrived
+
+  // Loading this file twice (for example after the extension updates) replaces
+  // the old copy instead of stacking a second one on top. An updated extension
+  // cannot see the old copy's variables, only the page, so it is told through
+  // the page. If clean view was on, the new copy takes over with it on.
+  const oldHost = document.getElementById(HOST_ID);
+  const wasOn = !!(oldHost && oldHost.shadowRoot && !oldHost.shadowRoot.querySelector(".leaving"));
+  document.dispatchEvent(new Event(EVENT_REPLACE)); // listeners run before this returns
 
   const DEFAULTS = {
     chat: true, // keep Meet's chat panel on screen when it is open
@@ -346,6 +347,10 @@
       .sep { margin: 0; }
       svg { width: 21px; height: 21px; }
     }
+    @container (max-width: 380px) {
+      .sep { display: none; }
+      .dock { gap: 2px; padding: 5px; }
+    }
 
     @keyframes dim { from { opacity: 0; } }
     @keyframes lift { to { opacity: 0; } }
@@ -416,6 +421,12 @@
   // Only while zoomed in; otherwise the arrow keys are left alone.
   const ARROWS = { arrowleft: [1, 0], arrowright: [-1, 0], arrowup: [0, 1], arrowdown: [0, -1] };
 
+  // Meet's pages that are not a call. Covering those would only hide the way into one.
+  const NOT_A_CALL = /^\/(landing|home|new)?\/?$/;
+  const CALL_GONE_MS = 3000; // the hang-up button has to be missing this long to say the call is over
+  const KEEP_KEYS_MS = 1500; // how long Meet may take to put the cursor in a chat that clean view opened
+  const FOCUSABLE = 'a[href], button, input, textarea, select, [tabindex], [contenteditable="true"], [contenteditable=""]';
+
   const fullscreenQuery = window.matchMedia("(display-mode: fullscreen)");
 
   let settings = { ...DEFAULTS };
@@ -433,6 +444,8 @@
   let callBarSearched = 0;
   let zoom = { k: 1, x: 0, y: 0 }; // how far in, and how far the picture is moved, in pixels
   let hold = null; // the picture being dragged
+  let tabbing = 0; // the Tab key is moving the focus right now: 1 forwards, -1 backwards
+  let keepKeysUntil = 0; // until then, a chat field that takes the focus by itself gives it back
   let awakeLock = null; // keeps the display from going dark
   let introShown = INTRO_TIMES; // until the saved count has been read, assume the tip is not needed
   const captured = new WeakMap();
@@ -817,6 +830,12 @@
     if (want !== source || (want ? streamFor(want) : null) !== ui.video.srcObject) show(want);
     ui.stage.classList.toggle("waiting", !ui.video.srcObject);
     showPeople(list);
+
+    // Hung up, or the call was ended: there is nothing left to wait for, and Meet has something to say.
+    if (callIsOver()) {
+      disable();
+      note("The call is over, so clean view is off.", 6000);
+    }
   }
 
   // ---- finding the parts of Meet to keep on screen ---------------------------
@@ -853,17 +872,39 @@
     return null;
   }
 
-  function findCallBar() {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    if ((!callBarMark || !callBarMark.isConnected) && Date.now() - callBarSearched > 2000) {
+  // Meet's hang-up button, known by its icon, which Meet writes as a word. Null while there is none.
+  function findHangUp() {
+    if (callBarMark && callBarMark.isConnected) return callBarMark;
+    callBarMark = null;
+    if (Date.now() - callBarSearched > 1000) {
       callBarSearched = Date.now();
       callBarMark =
         [...document.querySelectorAll("i, span")].find((n) => n.childElementCount === 0 && n.textContent.trim() === "call_end") ||
         document.querySelector('[aria-label="Leave call"]');
     }
-    if (callBarMark && callBarMark.isConnected) {
-      for (let node = callBarMark.parentElement; node && node !== document.body; node = node.parentElement) {
+    return callBarMark;
+  }
+
+  // The call is over once the hang-up button, seen earlier, has been gone for a
+  // while and nothing is playing any more. Where the button was never found,
+  // this never says so.
+  function callIsOver() {
+    if (findHangUp()) {
+      ui.wasInCall = true;
+      ui.goneSince = 0;
+      return false;
+    }
+    if (!ui.wasInCall || ui.video.srcObject) return false;
+    if (!ui.goneSince) ui.goneSince = Date.now();
+    return Date.now() - ui.goneSince >= CALL_GONE_MS;
+  }
+
+  function findCallBar() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const mark = findHangUp();
+    if (mark) {
+      for (let node = mark.parentElement; node && node !== document.body; node = node.parentElement) {
         const box = node.getBoundingClientRect();
         if (box.width < vw * 0.8) continue;
         if (box.height <= 200 && box.bottom >= vh - 4 && box.top > vh * 0.5) return { top: Math.floor(box.top) };
@@ -891,7 +932,12 @@
   function tryOpenChat() {
     const opener = findChatButton();
     if (!opener) return false;
-    if (opener.getAttribute("aria-pressed") !== "true") opener.click();
+    if (opener.getAttribute("aria-pressed") !== "true") {
+      // Meet puts the cursor in the chat it opens. Nobody has asked to type yet, and from
+      // there every key of clean view, Esc too, would land in the chat (see onFocusIn).
+      keepKeysUntil = Date.now() + KEEP_KEYS_MS;
+      opener.click();
+    }
     setTimeout(layout, 120); // show it as soon as Meet has drawn it
     return true;
   }
@@ -942,6 +988,7 @@
       showChatState();
     }
 
+    ui.open = { chat, floor };
     const right = chat ? vw - chat.left : 0;
     const bottom = vh - floor;
     const key = [vw, vh, right, bottom, chat ? [chat.top, chat.width, chat.height] : ""].join("|");
@@ -1150,7 +1197,11 @@
 
   const ACTIONS = {
     exit: () => disable(),
-    fullscreen: () => change({ fullscreen: !fullscreenQuery.matches }),
+    fullscreen: () => {
+      const want = !fullscreenQuery.matches;
+      if (settings.fullscreen !== want) change({ fullscreen: want });
+      else tellBackground({ type: "window", fullscreen: want }); // chosen before, but the window did not follow
+    },
     fit: () => change({ fill: !settings.fill }, true),
     chat: () => {
       // Chat is switched on but not on screen: bring it up instead of switching it off.
@@ -1208,10 +1259,68 @@
     return !!(target && target.nodeType === 1 && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
   }
 
+  // The letter of a key. A keyboard set to another alphabet (Urdu, Arabic, Russian...) sends its own
+  // letter, so there the place of the key on the keyboard counts.
+  function keyOf(e) {
+    const key = (e.key || "").toLowerCase();
+    if (key.length !== 1 || key.charCodeAt(0) < 128) return key;
+    const place = /^(?:Key([A-Z])|(?:Digit|Numpad)(\d))$/.exec(e.code || "");
+    return place ? (place[1] || place[2]).toLowerCase() : key;
+  }
+
+  // Esc in the chat is Meet's first (it may close a menu there). If Meet has no use for it, it takes
+  // the cursor out of the chat, so that the next Esc leaves clean view.
+  function escFromField(e) {
+    const field = e.composedPath()[0];
+    setTimeout(() => {
+      if (!ui || e.defaultPrevented || document.activeElement !== field) return;
+      field.blur();
+      toast("Press Esc again to go back to Meet");
+    }, 0);
+  }
+
+  // Can this part of Meet be seen: is it in the chat or the row of buttons that stay on screen?
+  function showsThrough(node) {
+    const box = node.getBoundingClientRect();
+    if (!box.width || !box.height) return false;
+    const x = box.left + box.width / 2;
+    const { chat, floor } = ui.open;
+    if (box.top >= floor - 1) return true;
+    return !!chat && x > chat.left && x < chat.left + chat.width && box.bottom > chat.top && box.top < chat.top + chat.height;
+  }
+
+  // The Tab key goes through the whole page, also through Meet's buttons under the black, where a press
+  // of Enter could hang up without anyone seeing why. Send it on to the next thing that can be seen.
+  function onFocusIn(e) {
+    if (!ui || e.target === ui.host || !(e.target instanceof Element)) return;
+    const node = e.target;
+    if (!tabbing) {
+      if (Date.now() < keepKeysUntil && isTyping(e)) node.blur();
+      return;
+    }
+    if (showsThrough(node)) return;
+    const after = tabbing > 0;
+    const seen = [...document.querySelectorAll(FOCUSABLE)].filter(
+      (n) => n !== node && n.tabIndex >= 0 && !n.disabled && node.compareDocumentPosition(n) & (after ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING) && showsThrough(n) && n.checkVisibility()
+    );
+    const buttons = [...ui.dock.querySelectorAll(".btn:not([hidden])")];
+    const next = after ? seen[0] || buttons[0] : seen[seen.length - 1] || buttons[buttons.length - 1];
+    next.focus({ focusVisible: true });
+  }
+
   function onKeyDown(e) {
     if (!ui || e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+D etc. still reach Meet
-    if (isTyping(e)) return; // typing in Meet's chat
-    const key = (e.key || "").toLowerCase();
+    if (e.key === "Tab") {
+      keepKeysUntil = 0;
+      tabbing = e.shiftKey ? -1 : 1;
+      setTimeout(() => (tabbing = 0), 0); // the focus has moved by then
+      return;
+    }
+    if (isTyping(e)) {
+      if (e.key === "Escape" && !e.isComposing) escFromField(e);
+      return; // typing in Meet's chat
+    }
+    const key = keyOf(e);
     const arrow = zoom.k > 1 ? ARROWS[key] : null;
     const action = KEYS[key];
     if (!action && !arrow) return;
@@ -1224,6 +1333,11 @@
     if (e.repeat && !/^zoom(In|Out)$/.test(action)) return;
     if (action !== "exit") wake();
     ACTIONS[action]();
+  }
+
+  // A click or a tap in the chat means: I want to type here.
+  function onPress(e) {
+    if (ui && e.target !== ui.host) keepKeysUntil = 0;
   }
 
   function onFullscreenChange() {
@@ -1327,6 +1441,12 @@
     stage.addEventListener("pointermove", onDrag);
     stage.addEventListener("pointerup", onLetGo);
     stage.addEventListener("pointercancel", onLetGo);
+    // A finger does not move a pointer: a tap has to bring the controls up. On "click" and not earlier,
+    // so that the tap does not press a button that only now appears under it.
+    stage.addEventListener("click", (e) => {
+      if (!e.target.closest(".dock")) wake();
+    });
+    dock.addEventListener("focusin", () => wake()); // never a focused button that cannot be seen
     stage.addEventListener("dblclick", (e) => {
       if (!e.target.closest(".dock")) ACTIONS.fullscreen();
     });
@@ -1339,20 +1459,28 @@
       chatShown: false, // Meet's chat is on screen right now
       panelOpen: null, // Meet's side panel was open at the last look (null: not looked yet)
       panelMissed: 0,
+      wasInCall: false, // Meet's hang-up button has been seen
+      goneSince: 0, // when it was first missed
+      open: { chat: null, floor: Infinity }, // the parts of the window where Meet shows through
+      focusBefore: null, // what had the keyboard focus when clean view was turned on
     };
   }
 
   function enable() {
-    if (ui) return;
+    if (ui || NOT_A_CALL.test(location.pathname)) return;
     document.querySelectorAll("#" + HOST_ID).forEach((old) => old.remove());
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    const focused = document.activeElement;
+    if (focused && focused.blur) focused.blur();
 
     ui = build();
+    ui.focusBefore = focused && focused !== document.body ? focused : null;
     zoom = { k: 1, x: 0, y: 0 };
     lastLayout = "";
     applySettings();
     document.documentElement.append(ui.host);
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("focusin", onFocusIn, true);
+    window.addEventListener("pointerdown", onPress, true);
     window.addEventListener("resize", layout);
     fullscreenQuery.addEventListener("change", onFullscreenChange);
     document.addEventListener("visibilitychange", keepAwake);
@@ -1379,7 +1507,8 @@
 
   function disable() {
     if (!ui) return;
-    const { host, root, frame, stage, video, persons } = ui;
+    const { host, root, frame, stage, video, persons, focusBefore } = ui;
+    const focused = document.activeElement;
     ui = null;
     source = null;
     pinned = false;
@@ -1389,6 +1518,8 @@
     clearTimeout(idleTimer);
     clearTimeout(toastTimer);
     window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("focusin", onFocusIn, true);
+    window.removeEventListener("pointerdown", onPress, true);
     window.removeEventListener("resize", layout);
     fullscreenQuery.removeEventListener("change", onFullscreenChange);
     document.removeEventListener("visibilitychange", keepAwake);
@@ -1396,6 +1527,9 @@
     hold = null;
 
     if (root.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+
+    // Give the keyboard focus back, unless it has moved on to another part of Meet.
+    if (focusBefore && focusBefore.isConnected && (!focused || focused === document.body || focused === host)) focusBefore.focus({ preventScroll: true });
 
     frame.classList.add("leaving");
     stage.classList.add("leaving");
@@ -1509,7 +1643,10 @@
     switch (msg.type) {
       case "toggle":
         if (ui) disable();
-        else enable();
+        else {
+          enable();
+          if (!ui) note("Join a call first, then turn on clean view.", 5000);
+        }
         reply({ on: !!ui });
         return;
       case "get":
@@ -1539,6 +1676,15 @@
   chrome.runtime.onMessage.addListener(onMessage);
   document.addEventListener(EVENT_STATE, onShareState);
 
+  // A choice made in another Meet tab counts here too, unless this one is being watched.
+  function onStored(changes, area) {
+    if (ui || area !== "local") return;
+    for (const key of Object.keys(DEFAULTS)) if (changes[key]) settings[key] = !!changes[key].newValue;
+  }
+  try {
+    chrome.storage.onChanged.addListener(onStored);
+  } catch {}
+
   // Remember choices between calls.
   try {
     chrome.storage.local.get({ ...DEFAULTS, introShown: 0 }).then((saved) => {
@@ -1560,14 +1706,23 @@
     face.load().then((loaded) => document.fonts.add(loaded), () => {});
   } catch {}
 
-  window.__meetCleanView = {
-    destroy() {
-      disable();
-      note("");
-      document.removeEventListener(EVENT_STATE, onShareState);
-      try {
-        chrome.runtime.onMessage.removeListener(onMessage);
-      } catch {}
-    },
-  };
+  // A newer copy of this file is here: step aside.
+  function destroy() {
+    document.removeEventListener(EVENT_REPLACE, destroy);
+    disable();
+    note("");
+    document.removeEventListener(EVENT_STATE, onShareState);
+    try {
+      chrome.runtime.onMessage.removeListener(onMessage);
+      chrome.storage.onChanged.removeListener(onStored);
+    } catch {}
+  }
+  document.addEventListener(EVENT_REPLACE, destroy);
+
+  // A page that has just loaded starts with clean view off, whatever it was before.
+  if (wasOn) enable();
+  else {
+    tellBackground({ type: "state", on: false });
+    tellBackground({ type: "window", fullscreen: false, onlyIfOurs: true });
+  }
 })();

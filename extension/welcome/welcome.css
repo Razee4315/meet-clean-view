@@ -186,6 +186,10 @@ section {
   grid-column: 1 / -1;
 }
 
+.keys [hidden] {
+  display: none;
+}
+
 .keys dt {
   flex: none;
 }

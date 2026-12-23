@@ -46,16 +46,17 @@ async function toggle(tab) {
 // ---- full screen --------------------------------------------------------------
 
 // Real browser full screen (like F11): no tabs, no address bar. The state the
-// window had before is remembered so leaving puts it back.
+// window had before is remembered so leaving puts it back, together with the
+// tab that asked for it.
 const savedKey = (windowId) => "window-" + windowId;
 
-async function setFullscreen(windowId, on, onlyIfOurs) {
+async function setFullscreen(windowId, on, onlyIfOurs, tabId) {
   const key = savedKey(windowId);
   const win = await chrome.windows.get(windowId);
   const saved = (await chrome.storage.session.get(key))[key];
   if (on) {
     if (win.state !== "fullscreen") {
-      await chrome.storage.session.set({ [key]: win.state });
+      await chrome.storage.session.set({ [key]: { state: win.state, tabId } });
       await chrome.windows.update(windowId, { state: "fullscreen" });
     }
     return;
@@ -63,7 +64,14 @@ async function setFullscreen(windowId, on, onlyIfOurs) {
   await chrome.storage.session.remove(key);
   if (win.state !== "fullscreen") return;
   if (onlyIfOurs && !saved) return; // the user pressed F11 themselves: leave it alone
-  await chrome.windows.update(windowId, { state: saved || "normal" });
+  await chrome.windows.update(windowId, { state: (saved && saved.state) || "normal" });
+}
+
+// The Meet tab that had the window in full screen is gone, or shows another page now.
+async function giveBackWindow(windowId, tabId) {
+  const key = savedKey(windowId);
+  const saved = (await chrome.storage.session.get(key))[key];
+  if (saved && saved.tabId === tabId) await setFullscreen(windowId, false, true);
 }
 
 // ---- sharing a tab without Chrome's bar ---------------------------------------
@@ -102,11 +110,19 @@ chrome.commands.onCommand.addListener(async (command) => {
   toggle(tab).catch(() => {});
 });
 
-chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
-  if (info.status !== "loading") return;
-  // A fresh page load always starts with clean view off.
-  paint(tabId, false);
-  if (isMeet(tab.url)) setFullscreen(tab.windowId, false, true).catch(() => {});
+// A tab has finished loading. Meet also changes its own address in the middle of a call,
+// which Chrome reports in the same way although no page was loaded, so the page is asked.
+chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
+  if (info.status !== "complete") return;
+  const meet = isMeet(tab.url);
+  const state = meet ? await chrome.tabs.sendMessage(tabId, { type: "get" }).catch(() => null) : null;
+  const on = !!(state && state.on);
+  if (meet) paint(tabId, on);
+  if (!on) giveBackWindow(tab.windowId, tabId).catch(() => {});
+});
+
+chrome.tabs.onRemoved.addListener((tabId, info) => {
+  if (!info.isWindowClosing) giveBackWindow(info.windowId, tabId).catch(() => {});
 });
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
@@ -122,7 +138,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       if (sender.tab) paint(sender.tab.id, !!msg.on);
       return;
     case "window":
-      if (sender.tab) return answer(setFullscreen(sender.tab.windowId, !!msg.fullscreen, !!msg.onlyIfOurs).then(() => ({ ok: true })));
+      if (sender.tab) return answer(setFullscreen(sender.tab.windowId, !!msg.fullscreen, !!msg.onlyIfOurs, sender.tab.id).then(() => ({ ok: true })));
       return;
 
     // From the popup.

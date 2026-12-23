@@ -1,7 +1,8 @@
 // Shared test plumbing: start Chromium with the real extension loaded, and serve
 // a fake Meet page at https://meet.google.com/ so the extension treats it as Meet.
 import { chromium } from "@playwright/test";
-import { readFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -91,6 +92,33 @@ export async function launch({ viewport = { width: 1280, height: 720 }, allowCap
   await Promise.all(starters.map((p) => p.close()));
 
   return { context, worker, extensionId, page, guide };
+}
+
+// Options for launch that load a second copy of the extension. To a page, the two are
+// what an old and an updated version are: scripts that cannot see each other.
+export async function twoCopies() {
+  const copy = path.join(await mkdtemp(path.join(tmpdir(), "clean-view-")), "extension");
+  await cp(EXTENSION_DIR, copy, { recursive: true });
+  const both = `${EXTENSION_DIR},${copy}`;
+  return { extraArgs: [`--disable-extensions-except=${both}`, `--load-extension=${both}`] };
+}
+
+// Press a key of a keyboard that is set to another alphabet: the letter it sends, and its place.
+export async function pressForeignKey(page, letter, code) {
+  const session = await page.context().newCDPSession(page);
+  const key = { key: letter, code, windowsVirtualKeyCode: code.charCodeAt(code.length - 1) };
+  await session.send("Input.dispatchKeyEvent", { type: "keyDown", text: letter, ...key });
+  await session.send("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+  await session.detach();
+}
+
+// What has the keyboard focus: "bar: <button>" in clean view's own controls, or the id or label in Meet.
+export function focused(page) {
+  return page.evaluate(() => {
+    const node = document.activeElement;
+    const inside = node.shadowRoot && node.shadowRoot.activeElement;
+    return inside ? "bar: " + inside.getAttribute("aria-label") : node.id || node.getAttribute("aria-label") || node.tagName;
+  });
 }
 
 // Same as pressing Alt+Shift+H: on the Meet tab by default, or on whichever

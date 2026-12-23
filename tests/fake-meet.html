@@ -138,6 +138,8 @@
       $("chat-button").addEventListener("click", () => {
         window.chatClicks++;
         toggleChat();
+        // "focuschat": like Meet, put the cursor in the chat field a moment after the chat opens.
+        if (want.has("focuschat") && document.body.classList.contains("chat-open")) setTimeout(() => $("chat").focus(), 80);
       });
       // "oddchat": Meet in another language, where only the icon word gives the button away.
       // "lostchat": a chat button clean view has no way to recognise.
@@ -296,6 +298,13 @@
         stopCam: () => stop("cam"),
         startGhost: () => start("ghost", "ghost", 640, 360),
         id: (name) => ($(name).srcObject ? $(name).srcObject.id : null),
+        // Hung up: Meet takes the whole call away and shows a page that says so.
+        endCall: () => {
+          stop("share");
+          stop("cam");
+          for (const part of document.querySelectorAll("#top, .grid, #panel, #controls")) part.remove();
+          document.body.append(Object.assign(document.createElement("h1"), { textContent: "You left the meeting" }));
+        },
         openChat: () => toggleChat(true),
         closeChat: () => toggleChat(false),
         say,
