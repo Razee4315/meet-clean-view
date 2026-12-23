@@ -239,7 +239,11 @@
       left: 50%;
       bottom: 24px;
       display: flex;
+      flex-wrap: wrap; /* a very narrow space gives it two rows, never a cut-off button */
       align-items: center;
+      justify-content: center;
+      width: max-content;
+      max-width: calc(100% - 8px);
       gap: 6px;
       padding: 8px;
       border: 1px solid rgba(255, 255, 255, 0.2);
@@ -340,17 +344,15 @@
       .btn.back { width: 48px; padding: 0; justify-content: center; }
       .back-text { display: none; }
     }
-    @container (max-width: 470px) {
-      .btn.zoom { display: none; }
+    @container (max-width: 540px) {
       .dock { gap: 3px; padding: 6px; }
       .btn { width: 40px; height: 40px; border-radius: 14px; }
       .btn.back { width: 40px; }
       .sep { margin: 0; }
       svg { width: 21px; height: 21px; }
     }
-    @container (max-width: 380px) {
-      .sep { display: none; }
-      .dock { gap: 2px; padding: 5px; }
+    @container (max-width: 420px) {
+      .btn.zoom, .sep { display: none; }
     }
 
     @keyframes dim { from { opacity: 0; } }
@@ -862,8 +864,12 @@
   function findSidePanel() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const widest = Math.min(620, vw * 0.5);
+    // Meet's panel keeps its width in a small window, where it is then more than half of it. It still
+    // has to be found there, to know that the chat is open and only the room is missing.
+    const PANEL = 440;
+    const widest = Math.min(Math.max(vw * 0.5, PANEL), 620, vw * 0.95);
     const onLeft = mirrored();
+    const inner = Math.min(vw * 0.35, vw - PANEL); // the panel starts beyond this, seen from the other side
     const fields = document.querySelectorAll('textarea, [contenteditable="true"], [contenteditable=""], input[type="text"], input:not([type])');
     for (const field of fields) {
       const own = field.getBoundingClientRect();
@@ -878,7 +884,7 @@
           panelNode = node;
         }
       }
-      if (panel && (onLeft ? panel.right <= vw * 0.65 && panel.left >= -1 : panel.left >= vw * 0.35 && panel.right <= vw + 1)) {
+      if (panel && (onLeft ? panel.right <= vw - inner && panel.left >= -1 : panel.left >= inner && panel.right <= vw + 1)) {
         const top = Math.max(0, Math.round(panel.top));
         const left = Math.max(0, Math.round(panel.left));
         return { left, top, width: Math.min(vw, Math.round(panel.right)) - left, height: Math.min(vh, Math.round(panel.bottom)) - top, node: panelNode, onLeft };
@@ -923,9 +929,9 @@
     if (mark) {
       for (let node = mark.parentElement; node && node !== document.body; node = node.parentElement) {
         const box = node.getBoundingClientRect();
-        if (box.width < vw * 0.8) continue;
-        if (box.height <= 200 && box.bottom >= vh - 4 && box.top > vh * 0.5) return { top: Math.floor(box.top) };
-        break;
+        if (box.height > 200) break;
+        // In a small window the buttons alone are nearly as wide as the row they sit in: keep looking for the row.
+        if (box.width >= vw * 0.8 && box.bottom >= vh - 4 && box.top > vh * 0.5) return { top: Math.floor(box.top) };
       }
     }
     return { top: vh - CALL_BAR_FALLBACK };

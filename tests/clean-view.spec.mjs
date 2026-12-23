@@ -517,6 +517,21 @@ test.describe("keeping chat on screen", () => {
     await expect.poll(() => view(page).then((v) => v.hosts)).toBe(0);
   });
 
+  test("in a window too small for the chat it says so, and the chat returns with the room", async ({ browserKit, worker }) => {
+    const page = browserKit.page;
+    await page.goto(MEET_URL + "?share&cam&chat");
+    await turnOn(page, worker);
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+    await page.setViewportSize({ width: 560, height: 600 });
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(560);
+    await page.waitForTimeout(800); // long enough for it to be taken for a closed chat
+    expect((await pageState(worker)).settings.chat).toBe(true);
+    await page.keyboard.press("c");
+    expect((await view(page)).toast).toBe("Make the window wider to fit the chat");
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect.poll(() => view(page).then((v) => v.stage.right)).toBe(PANEL.left);
+  });
+
   test("the chat choice is remembered", async ({ browserKit, worker }) => {
     const page = browserKit.page;
     await page.goto(MEET_URL + "?share&chat");
@@ -892,6 +907,24 @@ test.describe("picture controls", () => {
     await expect.poll(() => measure().then((x) => x.inside)).toBe(true);
     m = await measure();
     expect(m.backText).toBe(false); // the arrow says it alone
+
+    // Every width down to a very small one, without the chat and with it beside the screen.
+    const cutOff = () =>
+      meet.evaluate(() => {
+        const root = document.getElementById("meet-clean-view").shadowRoot;
+        const stage = root.querySelector(".stage").getBoundingClientRect();
+        return [...root.querySelectorAll(".dock .btn")].filter((node) => {
+          const box = node.getBoundingClientRect();
+          return box.width && (box.left < stage.left || box.right > stage.right || box.bottom > stage.bottom);
+        }).length;
+      });
+    await meet.keyboard.press("b"); // the least room: with Meet's buttons as well
+    for (const width of [900, 700, 640, 530, 480, 400, 320]) {
+      await meet.setViewportSize({ width, height: 480 });
+      await meet.mouse.move(100, 100 + width / 10);
+      await expect.poll(() => view(meet).then((v) => v.stage.bottom), { message: `at ${width}` }).toBe(400); // right down to Meet's row, with nothing in between
+      await expect.poll(cutOff, { message: `at ${width}` }).toBe(0);
+    }
     await meet.getByRole("button", { name: "Leave clean view" }).click();
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
   });
