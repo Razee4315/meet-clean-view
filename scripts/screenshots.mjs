@@ -2,7 +2,7 @@
 // Each one is a real screenshot of the extension running in Chromium against the
 // stand-in Meet page from tests/, given rounded corners and a soft shadow.
 // Run with: npm run shots
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch, pressShortcut, meetTabId, otherTabId, openPopup, MEET_URL, OTHER_URL } from "../tests/helpers.mjs";
@@ -126,4 +126,7 @@ await save(share, "menu-share", 720);
 await share.close();
 
 await kit.context.close();
+// The website's guides use two of them.
+for (const name of ["clean-view", "menu-share"]) await copyFile(path.join(out, name + ".webp"), path.resolve(out, "..", "..", "site", "assets", name + ".webp"));
+
 console.log("Pictures written to", out);

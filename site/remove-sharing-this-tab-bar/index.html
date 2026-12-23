@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Remove Chrome's “Sharing this tab to meet.google.com” bar</title>
+    <meta name="description" content="Why Chrome shows the “Sharing this tab to meet.google.com” bar, why full screen doesn't hide it, and how to share a tab to Google Meet without it." />
+    <link rel="canonical" href="https://razee4315.github.io/meet-clean-view/remove-sharing-this-tab-bar/" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="theme-color" content="#0a0a0b" />
+    <meta property="og:site_name" content="Clean View for Google Meet" />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://razee4315.github.io/meet-clean-view/remove-sharing-this-tab-bar/" />
+    <meta property="og:title" content="How to remove the “Sharing this tab” bar" />
+    <meta property="og:description" content="Why Chrome shows the “Sharing this tab to meet.google.com” bar, why full screen doesn't hide it, and how to share a tab to Google Meet without it." />
+    <meta property="og:image" content="https://razee4315.github.io/meet-clean-view/assets/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/png" href="../assets/icon.png" />
+    <link rel="preload" href="../assets/bricolage.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="../assets/night.webp" as="image" />
+    <link rel="stylesheet" href="../css/site.css" />
+    <link rel="stylesheet" href="../css/guide.css" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Clean View",
+                "item": "https://razee4315.github.io/meet-clean-view/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "name": "Remove the sharing bar",
+                "item": "https://razee4315.github.io/meet-clean-view/remove-sharing-this-tab-bar/"
+              }
+            ]
+          },
+          {
+            "@type": "TechArticle",
+            "headline": "How to remove the “Sharing this tab” bar",
+            "description": "Why Chrome shows the “Sharing this tab to meet.google.com” bar, why full screen doesn't hide it, and how to share a tab to Google Meet without it.",
+            "url": "https://razee4315.github.io/meet-clean-view/remove-sharing-this-tab-bar/",
+            "mainEntityOfPage": "https://razee4315.github.io/meet-clean-view/remove-sharing-this-tab-bar/",
+            "inLanguage": "en",
+            "image": "https://razee4315.github.io/meet-clean-view/assets/share.jpg",
+            "datePublished": "2026-12-23",
+            "dateModified": "2026-12-23",
+            "isPartOf": {
+              "@id": "https://razee4315.github.io/meet-clean-view/#site"
+            },
+            "about": {
+              "@id": "https://razee4315.github.io/meet-clean-view/#app"
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body class="guide-nav">
+    <a class="skip" href="#text">Skip to the text</a>
+    <header class="nav">
+      <a class="brand" href="../"><img src="../assets/icon.png" width="26" height="26" alt="" />Clean View</a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="../#choose">Try it</a>
+        <a href="../#install">Install</a>
+        <a href="../#questions">Questions</a>
+      </nav>
+      <a class="btn btn-small" href="../clean-view.zip" download>Download</a>
+    </header>
+
+    <main>
+      <div class="guide-top dark">
+        <div class="wrap">
+          <nav class="crumbs" aria-label="Breadcrumb"><a class="link" href="../">Clean View</a><span aria-hidden="true">/</span><span aria-current="page">Remove the sharing bar</span></nav>
+          <h1>How to remove the “Sharing this tab” bar</h1>
+          <p>Once the bar “Sharing this tab to meet.google.com” is there, no web page or extension can take it away. What you can do is share the tab in a way that never brings it up.</p>
+        </div>
+      </div>
+      <div class="guide lit">
+        <svg class="edge" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true"><path d="M0 74C190 22 360 8 560 40s330 60 530 24c140-25 250-44 350-30v88H0z" /></svg>
+        <div class="wrap">
+          <article class="prose" id="text">
+          <h2>Why the bar is there</h2>
+          <p>When you present a tab in Meet, the page asks Chrome to record that tab. Chrome then puts a bar on top of your tabs, with a <strong>Stop sharing</strong> button. It is a safety feature: you can always see that something is being shared, and stop it.</p>
+          <p>It gets in the way when you show a film or slides, because it takes a strip off the top of the window.</p>
+
+          <h2>What does not help</h2>
+          <ul>
+            <li><strong>Full screen.</strong> The bar stays on top in full screen too. We measured it: with normal sharing, the page is shorter by the height of the bar before and after.</li>
+            <li><strong>An extension that hides it.</strong> The bar belongs to Chrome and not to the page, so an extension can't reach it.</li>
+          </ul>
+
+          <h2>Share the tab without the bar</h2>
+          <p>Chrome does not show the bar when an extension captures the tab instead of a web page. It puts a small icon on the tab, so you can still tell that it is being shared. Clean View uses this to do the sharing for Meet.</p>
+          <ol>
+            <li><a class="link" href="../#install">Install Clean View</a> and join your Meet call. If Meet is already sharing something, stop that first.</li>
+            <li>Go to the tab you want to share.</li>
+            <li>Click the Clean View icon on that tab, and press <strong>Share this tab to Meet</strong>.</li>
+            <li>Your call comes to the front and the sharing starts. If it does not start by itself, click <strong>Share screen</strong> in Meet. No picker appears.</li>
+          </ol>
+          <figure><img src="../assets/menu-share.webp" width="720" height="1145" style="max-width: 360px" alt="The Clean View menu on a tab during a call, with a button that says Share this tab to Meet" loading="lazy" /><figcaption>The menu on the tab you want to share.</figcaption></figure>
+          <p>Stop sharing from Meet, as you always do.</p>
+
+          <h2>Good to know</h2>
+          <ul>
+            <li>The sound of the tab is shared with the call as well.</li>
+            <li>It shares one tab. For a window or your whole screen, use Meet's own sharing.</li>
+            <li>You have to start from the tab you want to share. Chrome only lets an extension capture a tab after you click its icon there.</li>
+          </ul>
+          </article>
+          <aside class="aside">
+            <div class="offer">
+              <p>Only the shared screen, with one key.</p>
+              <p>Clean View is free and needs no account.</p>
+              <a class="btn" href="../clean-view.zip" download>Download for Chrome</a>
+            </div>
+            <nav class="more" aria-label="More guides"><b>More guides</b>
+            <a class="link" href="../hide-google-meet-controls/">Hide Google Meet's controls</a>
+            <a class="link" href="../google-meet-full-screen/">Google Meet in full screen</a>
+            </nav>
+          </aside>
+        </div>
+      </div>
+    </main>
+
+    <footer class="foot dark">
+      <div class="wrap foot-row">
+        <p class="foot-brand"><img src="../assets/icon.png" width="26" height="26" alt="" />Clean View for Google Meet</p>
+        <nav class="foot-links" aria-label="Site">
+          <a class="link" href="../">Home</a>
+          <a class="link" href="../#install">Install</a>
+          <a class="link" href="https://github.com/Razee4315/meet-clean-view">Source on GitHub</a>
+        </nav>
+      </div>
+      <p class="wrap fine">Not made by Google and not connected with it. Google Meet and Chrome are trademarks of Google LLC.</p>
+    </footer>
+  </body>
+</html>

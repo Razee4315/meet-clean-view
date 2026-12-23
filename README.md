@@ -76,9 +76,12 @@ Your choices are remembered. With everything on it looks like this:
 | `V` | Show or hide the people in the call |
 | `B` | Show or hide the call buttons |
 | `Z` | Fill the screen, or fit the whole picture |
+| `+` and `-` | Zoom in and out, to read small text. `0` shows the whole picture again |
 | `N` | Next video (only when there is more than one) |
 | `P` | Pop the screen out into a small floating window |
 | `Esc` | Back to Meet |
+
+You can also zoom with `Ctrl` and the mouse wheel, or by pinching on a touchpad: the spot under the mouse stays where it is. Drag the zoomed picture, or use the arrow keys, to look around.
 
 Move the mouse over the screen to bring back the control bar, which has a button for each of these. It fades again once the mouse is still, and stays up while nothing is being shared. The first few times you turn clean view on, a line at the top reminds you of this and of `Esc`. While you are typing in the chat, letters go to the chat and not to these shortcuts. Meet's own shortcuts still work, for example `Ctrl+D` to mute.
 
@@ -119,6 +122,7 @@ Things to know about this way of sharing:
 
   <p align="center"><img src="docs/readme/waiting.webp" width="560" alt="A dark screen that says: Waiting for a screen share" /></p>
 
+- **The display stays on.** While clean view is on and its tab is in front, the display does not go dark, so you can watch without touching the mouse.
 - **Sharpness.** Meet sends a sharper picture to large tiles than to small ones. For the best picture, keep the shared screen as the main tile in Meet (pin it) before turning clean view on.
 - **Nothing in Meet is changed.** Clean view is a black cover laid over the page, around the parts you keep. The one thing it does in Meet is open the chat for you when chat is switched on. Other people in the call see no difference.
 - **Privacy.** The extension only runs on `meet.google.com`. It sends nothing anywhere. It stores only your menu choices, on your own computer.
@@ -129,7 +133,7 @@ Things to know about this way of sharing:
 
 <img src="docs/readme/spot-tested.webp" align="right" width="24%" alt="" />
 
-The automated tests load the real extension into Chromium and open a stand-in Meet page served at `https://meet.google.com/`. They cover turning clean view on and off, following the shared screen, chat and call buttons showing through and working, typing and scrolling in chat, the people bubbles, every key and control, the menu, the guide, and bar-free sharing end to end. One test measures the page height to confirm that normal sharing adds Chrome's bar and keeps it in full screen, and that sharing through the extension adds none. GitHub runs them on every push.
+The automated tests load the real extension into Chromium and open a stand-in Meet page served at `https://meet.google.com/`. They cover turning clean view on and off, following the shared screen, chat and call buttons showing through and working, typing and scrolling in chat, the people bubbles, zooming and moving the picture, keeping the display on, every key and control, the menu, the guide, and bar-free sharing end to end. One test measures the page height to confirm that normal sharing adds Chrome's bar and keeps it in full screen, and that sharing through the extension adds none. GitHub runs them on every push.
 
 <br clear="right" />
 
@@ -139,7 +143,7 @@ They do **not** join a real Google Meet call, because that needs a signed-in Goo
 - Opening Meet's chat. Clean view clicks Meet's chat button, which it finds by its English label ("Chat with everyone") or, in other languages, by its icon. If it finds neither, it tells you to open the chat with `Ctrl+Alt+C`.
 - People with the camera off. Clean view looks for the mark Meet puts on each person's tile (`data-participant-id`) and for Google profile pictures outside the chat, and reads the name written beside them. A tile Meet has hidden still counts. If it finds nobody, the browser's console gets one line saying what the page held (counts only).
 - Meet accepting a tab handed over by the extension when you click **Share screen**.
-- Starting the share automatically, which only works when Meet's button is labelled "Share screen" or "Present now" (English).
+- Starting the share automatically. Clean view finds Meet's button by its English label ("Share screen" or "Present now") or, in other languages, by its icon. If it finds neither, you click the button yourself.
 
 ## How it works
 
@@ -152,10 +156,10 @@ extension/        the extension itself (this is the folder you load in Chrome)
   popup/          the menu
   welcome/        the guide that opens after installing
   icons/  fonts/
-tests/            automated tests and the fake Meet page they run against
-scripts/          icon and screenshot generators
+tests/            automated tests for the extension and the website, and the fake Meet page they run against
+scripts/          icon, screenshot and website picture generators
 docs/readme/      README pictures
-site/             the website (one page, plain HTML, CSS and JavaScript)
+site/             the website (plain HTML, CSS and JavaScript, no build step)
 ```
 
 `content.js` covers the Meet page in black and plays a muted copy of the shared screen's video stream on top; Meet keeps playing the sound. It all lives in its own shadow DOM so Meet's styles and the extension's cannot affect each other.
@@ -174,17 +178,23 @@ Other scripts: `npm run icons` redraws the toolbar icons, `npm run shots` retake
 
 ## Website
 
-The `site` folder is a one-page website for the extension, live at <https://razee4315.github.io/meet-clean-view/>. Every push to `main` that touches the site or the extension publishes it again through the Website workflow. It needs no build step: any static file server can show it.
+The `site` folder is the website for the extension, live at <https://razee4315.github.io/meet-clean-view/>. Every push to `main` that touches the site or the extension publishes it again through the Website workflow. It needs no build step: any static file server can show it.
 
 ```
 npm run site        serves it at http://localhost:4173 (uses Python's built-in server)
 npm run site:zip    packs the extension folder into site/clean-view.zip, the file the Download button gives out
 ```
 
-Run `npm run site:zip` again after changing anything in `extension`, so the download stays current. The page loads GSAP and Lenis from jsDelivr for its animation; without them, or with reduced motion switched on, it shows the same content standing still.
+Run `npm run site:zip` again after changing anything in `extension`, so the download stays current.
+
+The night scene on the site is not a video. `site/js/film.js` draws it live with WebGL, as sheets of cut paper, once for every screen on the page. `npm run site:pictures` draws the still versions of it (`day.webp`, `night.webp`) and the preview picture for shared links (`share.jpg`). GSAP and Lenis, which move the rest, are in `site/js/vendor`, so the page loads nothing from other servers. Without WebGL the still pictures show, and with reduced motion switched on the page has the same content standing still.
+
+Three guides (`hide-google-meet-controls`, `remove-sharing-this-tab-bar`, `google-meet-full-screen`) answer what people search for. When you add or change a page, update `site/sitemap.xml` too. When the extension's version changes, change it in `site/index.html` as well: once in the structured data and once in the footer.
 
 ## Credits
 
 The extension's text is set in [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) by Mathieu Triay, used under the SIL Open Font License (`extension/fonts/LICENSE.txt`).
 
-The cut-paper illustrations on this page and on the website, and the night scene used as the shared screen, were made with an AI image generator. The screenshots themselves are real.
+The banner and the small cut-paper illustrations on this page were made with an AI image generator. The night scene used as the shared screen is drawn by the website's own code. The screenshots themselves are real.
+
+The website's animation uses [GSAP](https://gsap.com) (its own standard licence) and [Lenis](https://github.com/darkroomengineering/lenis) (MIT).

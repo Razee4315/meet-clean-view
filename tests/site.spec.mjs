@@ -1,0 +1,163 @@
+// The website: what search engines read, and that the page works with and without its motion.
+import { test, expect } from "@playwright/test";
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SITE = path.join(root, "site");
+const LIVE = "https://razee4315.github.io/meet-clean-view/";
+const HOME = "http://localhost/meet-clean-view/"; // never leaves the machine: every request is answered below
+const PAGES = ["", "hide-google-meet-controls/", "remove-sharing-this-tab-bar/", "google-meet-full-screen/"];
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2" };
+
+test.use({ channel: "chromium", viewport: { width: 1280, height: 720 } });
+
+let problems;
+test.beforeEach(async ({ page }) => {
+  problems = [];
+  page.on("pageerror", (error) => problems.push(error.message));
+  await page.route("**/*", async (route) => {
+    const url = route.request().url();
+    if (!url.startsWith(HOME)) {
+      problems.push("asked another server for " + url);
+      return route.abort();
+    }
+    let file = path.join(SITE, decodeURIComponent(new URL(url).pathname.replace("/meet-clean-view/", "")));
+    if (url.endsWith("/")) file = path.join(file, "index.html");
+    if (!existsSync(file)) {
+      problems.push("missing " + url);
+      return route.fulfill({ status: 404 });
+    }
+    return route.fulfill({ contentType: TYPES[path.extname(file)] || "application/octet-stream", body: await readFile(file) });
+  });
+});
+test.afterEach(() => expect(problems).toEqual([]));
+
+test.describe("what search engines read", () => {
+  for (const name of PAGES) {
+    test(name || "the front page", async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.goto(HOME + name);
+      const found = await page.evaluate(() => {
+        const content = (selector) => document.querySelector(selector)?.getAttribute("content") || "";
+        return {
+          title: document.title,
+          description: content('meta[name="description"]'),
+          canonical: document.querySelector('link[rel="canonical"]').href,
+          ogUrl: content('meta[property="og:url"]'),
+          image: content('meta[property="og:image"]'),
+          headings: document.querySelectorAll("h1").length,
+          noAlt: [...document.images].filter((image) => !image.hasAttribute("alt")).length,
+          data: [...document.querySelectorAll('script[type="application/ld+json"]')].map((node) => JSON.parse(node.textContent)),
+          links: [...document.querySelectorAll("a[href]")].map((link) => link.href),
+          ids: [...document.querySelectorAll("[id]")].map((node) => node.id),
+        };
+      });
+      expect(found.title.length).toBeLessThanOrEqual(60);
+      expect(found.title).toMatch(/Meet|meet\.google\.com/);
+      expect(found.description.length).toBeGreaterThan(70);
+      expect(found.description.length).toBeLessThanOrEqual(160);
+      expect(found.canonical).toBe(LIVE + name);
+      expect(found.ogUrl).toBe(LIVE + name);
+      expect(existsSync(path.join(SITE, found.image.replace(LIVE, "")))).toBe(true);
+      expect(found.headings).toBe(1);
+      expect(found.noAlt).toBe(0);
+      expect(found.data).toHaveLength(1);
+      expect(new Set(found.ids).size).toBe(found.ids.length);
+
+      for (const link of found.links.filter((l) => l.startsWith(HOME))) {
+        const [address, part] = link.replace(HOME, "").split("#");
+        const file = path.join(SITE, address, address === "" || address.endsWith("/") ? "index.html" : "");
+        expect(existsSync(file), link).toBe(true);
+        if (part) expect(await readFile(file, "utf8"), link).toContain(`id="${part}"`);
+      }
+      expect(await readFile(path.join(SITE, "sitemap.xml"), "utf8")).toContain(`<loc>${LIVE + name}</loc>`);
+    });
+  }
+
+  test("the version is the extension's", async () => {
+    const { version } = JSON.parse(await readFile(path.join(root, "extension", "manifest.json"), "utf8"));
+    const html = await readFile(path.join(SITE, "index.html"), "utf8");
+    expect(html).toContain(`"softwareVersion": "${version}"`);
+    expect(html).toContain(`Clean View for Google Meet <span>${version}</span>`);
+  });
+});
+
+test.describe("standing still, for people who asked for less motion", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+
+  test("the headline shows, and the keys clear the call", async ({ page }) => {
+    await page.goto(HOME);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.locator("#share-left")).toHaveText(/^\d\d%$/);
+    await page.locator("#press").click();
+    await expect(page.locator('#call .piece[data-piece="bar"]')).toBeHidden();
+  });
+
+  test("the window you can try follows the buttons and the keys", async ({ page }) => {
+    await page.goto(HOME);
+    await page.locator("#demo").scrollIntoViewIfNeeded();
+    await page.locator("#d-on").click();
+    await expect(page.locator("#d-caption")).toHaveText("Showing only the screen");
+    await page.keyboard.press("c");
+    await page.keyboard.press("b");
+    await expect(page.locator("#d-caption")).toHaveText("Showing the screen, chat and call buttons");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#d-caption")).toHaveText("Meet as usual");
+  });
+});
+
+test.describe("in motion", () => {
+  const settled = (page) => page.waitForFunction(() => window.ScrollTrigger && ScrollTrigger.getAll().length > 5);
+  const scrollTo = async (page, share) => {
+    await page.evaluate((s) => scrollTo(0, (document.documentElement.scrollHeight - innerHeight) * s), share);
+    await page.waitForTimeout(500);
+  };
+
+  test("everything piles up, one key press clears it, and scrolling back undoes that", async ({ page }) => {
+    await page.goto(HOME);
+    await settled(page);
+    await page.evaluate(() => scrollTo(0, innerHeight * 2.6));
+    await expect.poll(() => page.locator("#share-number").textContent().then(Number)).toBeLessThan(60);
+    await page.keyboard.press("Alt+Shift+H");
+    await expect.poll(() => page.evaluate(() => Film.night), { timeout: 20_000 }).toBeGreaterThan(0.9);
+    await expect(page.locator('#call [data-piece="bar"] .piece-in')).toBeHidden();
+    await page.evaluate(() => scrollTo(0, 0));
+    await expect.poll(() => page.evaluate(() => Film.night), { timeout: 20_000 }).toBe(0);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
+  test("the film lands in the window you can try", async ({ page }) => {
+    await page.goto(HOME);
+    await settled(page);
+    await page.getByRole("link", { name: "Try it" }).click();
+    await expect(page.locator("#top")).toHaveClass(/landed/, { timeout: 20_000 });
+    await page.locator("#d-on").click();
+    await expect(page.locator("#d-caption")).toHaveText("Showing only the screen");
+  });
+
+  test("the whole page can be scrolled through", async ({ page }) => {
+    await page.goto(HOME);
+    await settled(page);
+    for (const share of [0.2, 0.4, 0.5, 0.65, 0.75, 0.85, 1]) await scrollTo(page, share);
+    await expect(page.locator(".c-text .btn")).toBeVisible();
+    await expect(page.locator(".foot")).toBeInViewport();
+  });
+
+  test("without WebGL there are still pictures instead of the film", async ({ page }) => {
+    await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+        return kind.startsWith("webgl") ? null : get.call(this, kind, ...rest);
+      };
+    });
+    await page.goto(HOME);
+    await settled(page);
+    await expect(page.locator("html")).not.toHaveClass(/film-on/);
+    await expect(page.locator("#screen .still").first()).toBeVisible();
+    await scrollTo(page, 1);
+    await expect(page.locator("#c-screen .still")).toBeVisible();
+  });
+});
