@@ -1,8 +1,8 @@
 // Clean View website.
 //   1. The Meet window you can try: it follows the tiles and the keys.
-//   2. The two windows of one call, the key board, and the copy button.
+//   2. The two windows of one call, the keys, and the copy button.
 //   3. The motion: the story in the hero, the film landing in the window you can try, the strip that
-//      peels off, the install steps acted out, and the cinema.
+//      peels off, the install steps acted out, and the curtains at the end.
 // The film itself is drawn by film.js. Without WebGL there is a still picture in its place. With less
 // motion asked for, the page is complete and simply stands still.
 (() => {
@@ -162,22 +162,13 @@
 
   const boardSeen = inSight($("#board"), 0.4);
   const caps = new Map($$(".key").map((key) => [key.dataset.press, key]));
-  function act(key) {
-    key.classList.add("reset");
-    clearTimeout(key.begin);
-    key.begin = setTimeout(() => key.classList.remove("reset"), 170);
-  }
-  function strike(key, hold = 1500) {
-    act(key);
+  function strike(key, hold = 900) {
     key.classList.add("down", "play");
     setTimeout(() => key.classList.remove("down"), 140);
     clearTimeout(key.rest);
     key.rest = setTimeout(() => key.classList.remove("play"), hold);
   }
-  for (const key of caps.values()) {
-    key.addEventListener("click", () => strike(key));
-    key.addEventListener("pointerenter", (event) => event.pointerType === "mouse" && act(key));
-  }
+  for (const key of caps.values()) key.addEventListener("click", () => strike(key));
 
   addEventListener("keydown", (event) => {
     if (event.ctrlKey || event.metaKey || event.repeat || event.defaultPrevented) return;
@@ -348,13 +339,10 @@
 
   function build() {
     const copy = $("#hero-copy");
-    const overlay = $("#overlay");
-    const number = $("#share-number");
-    const share = $("#share");
-    const lines = $$(".sub", overlay);
-    const shade = $("#shade");
+    const rig = $("#rig");
+    const says = $("#says");
+    const [cue, ...lines] = $$(".say", says);
     const keys = $$("kbd", press);
-    const end = $("#hero-end");
     const canvas = film.canvas;
     const stills = $$(".still", screen);
     const choose = $("#choose");
@@ -365,29 +353,43 @@
     /* ---- The window and the film in it ---- */
 
     // Every number the film's place depends on. "pile" is how far each thing has arrived, "out" how far the
-    // key press has undone that, "land" how far the film has travelled to the window in the next section.
+    // key press has undone that, "go" how far the window has moved to the middle, and "land" how far the
+    // film has travelled to the window in the next section.
     const pile = { tabs: 0, bar: 0, room: 0, buttons: 0 };
     const out = { k: 0 };
+    const go = { k: 0 };
     const land = { k: 0 };
-    const look = { up: 0.12, down: 0 }; // where the camera points: up at first, and down a little for the title
     const room = {};
     const measure = () => {
-      room.w = hero.offsetWidth;
-      room.h = hero.offsetHeight;
+      room.w = call.offsetWidth;
+      room.h = call.offsetHeight;
       room.slot = slotBox(call);
       room.tabs = part.tabs.offsetHeight;
       room.bar = part.bar.offsetHeight;
       room.buttons = part.buttons.offsetHeight;
       room.facesLeft = room.w - (part.faces.offsetLeft || 0);
       room.tall = room.w < room.h;
-      room.round = parseFloat(getComputedStyle($(".person", call)).borderTopLeftRadius) || 12;
+      room.round = parseFloat(getComputedStyle($(".person", call)).borderTopLeftRadius) || 8;
       $("#share-left").textContent = shareLeft() + "%";
       for (const one of pair) seat(one, one === yours && duo.clear);
-    };
-    measure();
 
-    const box = { l: 0, t: 0, w: room.w, h: room.h, max: { w: room.w, h: room.h } };
+      // Where the window stands: beside the words at first (under them on a phone), then in the middle.
+      const W = hero.offsetWidth;
+      const H = hero.offsetHeight;
+      const top = nav.offsetHeight;
+      const wide = W >= 900;
+      const pad = parseFloat(getComputedStyle(copy).paddingLeft);
+      const middle = { x: (W - room.w) / 2, y: top + Math.max(0, (H - top - rig.offsetHeight) / 2) };
+      copy.style.top = wide ? middle.y + (room.h - copy.offsetHeight) / 2 + "px" : "";
+      room.home = wide ? { x: (W + Math.min(W, 1120)) / 2 - pad - room.w, y: middle.y } : { x: middle.x, y: Math.max(middle.y, copy.offsetTop + copy.offsetHeight + 32) };
+      room.middle = middle;
+      const target = pic.getBoundingClientRect();
+      box.max = { w: Math.max(room.w, target.width), h: Math.max(room.h, target.height) };
+      Object.assign(canvas.style, { width: box.max.w + "px", height: box.max.h + "px" });
+    };
+    const box = { l: 0, t: 0, w: 2, h: 2, max: { w: 2, h: 2 } };
     film.size = () => box;
+    measure();
 
     function place() {
       const { slot } = room;
@@ -397,32 +399,27 @@
       let r = pile.room * (room.w - slot.x - slot.w) * stay;
       let b = (pile.buttons * room.buttons + pile.room * (room.h - slot.y - slot.h - room.buttons)) * stay;
       let round = pile.room * room.round * stay;
+      rig.style.transform = `translate3d(${lerp(room.home.x, room.middle.x, go.k)}px, ${lerp(room.home.y, room.middle.y, go.k)}px, 0)`;
       if (land.k > 0) {
-        const from = hero.getBoundingClientRect();
+        const from = call.getBoundingClientRect();
         const to = pic.getBoundingClientRect();
         t = lerp(t, to.top - from.top, land.k);
         l = lerp(l, to.left - from.left, land.k);
         r = lerp(r, from.right - to.right, land.k);
         b = lerp(b, from.bottom - to.bottom, land.k);
-        round = Math.sin(land.k * Math.PI) * 26 + land.k * parseFloat(getComputedStyle($("#stage")).borderTopLeftRadius);
+        round = lerp(14, parseFloat(getComputedStyle($("#stage")).borderTopLeftRadius), land.k);
       }
-      box.l = l;
-      box.t = t;
       box.w = Math.max(room.w - l - r, 2);
       box.h = Math.max(room.h - t - b, 2);
-      box.max.w = room.w;
-      box.max.h = room.h;
-      Film.tilt = look.up - look.down * (1 - land.k);
       const at = `translate3d(${l}px, ${t}px, 0)`;
       screen.style.clipPath = `inset(${t}px ${r}px ${b}px ${l}px round ${round}px)`;
       canvas.style.transform = at;
       if (!Film.ok) for (const still of stills) Object.assign(still.style, { transform: at, width: box.w + "px", height: box.h + "px" });
-      if (land.k === 0) Object.assign(overlay.style, { transform: at, width: box.w + "px", height: box.h + "px" });
-      number.textContent = String(Math.round((100 * box.w * box.h) / (room.w * room.h)));
 
       // Chrome's bar really does push the tabs down, so it does here.
-      part.bar.style.transform = `translateY(${-room.bar * (1 - pile.bar)}px)`;
-      part.tabs.style.transform = `translateY(${-room.bar * (1 - pile.bar) - room.tabs * (1 - pile.tabs)}px)`;
+      const hide = (k, height) => -(height + 2) * (1 - k); // two pixels more, so no edge peeks in
+      part.bar.style.transform = `translateY(${hide(pile.bar, room.bar)}px)`;
+      part.tabs.style.transform = `translateY(${-room.bar * (1 - pile.bar) + hide(pile.tabs, room.tabs)}px)`;
       part.buttons.style.transform = `translateY(${room.buttons * 1.05 * (1 - pile.buttons)}px)`;
       const away = 1 - pile.room;
       part.faces.style.transform = room.tall ? `translateY(${room.h * 0.6 * away}px)` : `translateX(${room.facesLeft * 1.3 * away}px)`;
@@ -434,46 +431,42 @@
 
     const headline = SplitText.create("#headline", { type: "lines", mask: "lines", linesClass: "line" });
     gsap.set(headline.lines, { yPercent: 135 });
-    gsap.set("[data-intro]", { autoAlpha: 0, y: 16 });
-    gsap.set("#cue", { autoAlpha: 0 });
+    gsap.set("[data-intro]", { autoAlpha: 0, y: 12 });
+    gsap.set(rig, { autoAlpha: 0 });
     show();
     const opening = gsap.timeline({ onUpdate: () => Film.stir() });
     opening
-      .to(headline.lines, { yPercent: 0, duration: 1.3, stagger: 0.1, ease: "expo.out" }, 0.1)
-      .to("[data-intro]", { autoAlpha: 1, y: 0, duration: 1.2, stagger: 0.1, ease: "expo.out" }, 0.45)
-      .to("#cue", { autoAlpha: 1, duration: 0.8 }, 1.5);
+      .to(headline.lines, { yPercent: 0, duration: 1.2, stagger: 0.08, ease: "expo.out" }, 0.1)
+      .to("[data-intro]", { autoAlpha: 1, y: 0, duration: 1.1, stagger: 0.09, ease: "expo.out" }, 0.4)
+      .to(rig, { autoAlpha: 1, duration: 0.7, ease: "power1.out" }, 0.15);
     if (scrollY < innerHeight * 0.5) {
       const fold = (i) => ({ get v() { return Film.rise[i]; }, set v(value) { Film.rise[i] = value; } });
       Film.rise.fill(1);
-      Film.rise.forEach((_, i) => opening.to(fold(i), { v: 0, duration: 1.5 + i * 0.05, ease: i < 2 ? "expo.out" : "back.out(1.25)" }, 0.05 + i * 0.085));
+      Film.rise.forEach((_, i) => opening.to(fold(i), { v: 0, duration: 1.5 + i * 0.05, ease: i < 2 ? "expo.out" : "back.out(1.2)" }, 0.2 + i * 0.085));
     }
 
     /* ---- The key press: it runs on its own clock, so it always hits as hard ---- */
 
-    const title = SplitText.create(".end-title", { type: "words,chars", mask: "words", wordsClass: "line", charsClass: "char" });
+    const title = SplitText.create("#end-title", { type: "words,chars", mask: "words", wordsClass: "line", charsClass: "char" });
     const loose = knock(call);
     const release = gsap.timeline({ paused: true, onUpdate: place });
     release
       .to(keys, { "--down": 1, duration: 0.08, stagger: 0.05, ease: "power2.in" }, 0)
-      .to(press, { scale: 0.965, duration: 0.12, ease: "power2.in" }, 0.08)
-      .fromTo(Film, { wave: 0 }, { wave: 1, duration: 1.9, ease: "power2.out" }, 0.2)
-      .to(shade, { "--stay": 0, duration: 0.5 }, 0.2)
+      .fromTo(Film, { wave: 0 }, { wave: 1, duration: 1.7, ease: "power2.out" }, 0.2)
       .to(keys, { "--down": 0, duration: 0.25, stagger: 0.03 }, 0.3)
-      .to(press, { scale: 1.25, autoAlpha: 0, duration: 0.5, ease: "power2.out" }, 0.34)
+      .to(press, { autoAlpha: 0, duration: 0.45, ease: "power1.out" }, 0.6)
       .add(loose.paused(false), 0.2)
-      .to(out, { k: 1, duration: 1.15, ease: "expo.inOut" }, 0.3)
-      .to(Film, { night: 1, duration: 3.1, ease: "power1.inOut" }, 0.35)
-      .to(look, { down: 0.085, duration: 2.6, ease: "power2.inOut" }, 0.5)
-      .fromTo(root, { "--dim": 0 }, { "--dim": 1, duration: 1.4, ease: "none" }, 0.8)
-      .fromTo(title.chars, { yPercent: 125, rotation: 8 }, { yPercent: 0, rotation: 0, duration: 1.15, stagger: 0.028, ease: "expo.out" }, 1.55)
-      .fromTo(".end-sub", { autoAlpha: 0, y: 12 }, { autoAlpha: 0.86, y: 0, duration: 0.9, ease: "power3.out" }, 2.35);
+      .to(out, { k: 1, duration: 1.1, ease: "expo.inOut" }, 0.3)
+      .to(Film, { night: 1, duration: 2.8, ease: "power1.inOut" }, 0.35)
+      .fromTo(root, { "--dim": 0 }, { "--dim": 1, duration: 1.5, ease: "power1.inOut" }, 0.35)
+      .fromTo(title.chars, { yPercent: 125 }, { yPercent: 0, duration: 1, stagger: 0.022, ease: "expo.out" }, 1.25);
 
     let pressed = false;
     let forced = false;
-    const PRESS = 8.5;
-    const HOLD = 11.4; // the film has the whole window until here
-    const LANDED = 13.8;
-    const LAST = 14;
+    const PRESS = 5.9;
+    const HOLD = 8; // the lights stay down, and nothing else happens, until here
+    const LANDED = 9.6;
+    const LAST = 9.8;
     const BEAT = 0.4; // how much of a screen you scroll for one step of the story
     const depth = (beats) => Math.round(hero.offsetHeight * BEAT * beats);
 
@@ -482,8 +475,7 @@
     let pastHero = false;
     let direction = 1;
     const drawNav = () => {
-      const inStory = story.time() > 0.5 && land.k < 0.96;
-      nav.classList.toggle("is-hidden", inStory || (pastHero && direction > 0));
+      nav.classList.toggle("is-hidden", pastHero && direction > 0);
       nav.classList.toggle("is-solid", pastHero);
     };
 
@@ -491,6 +483,7 @@
     const lay = () => (lap.style.marginTop = -(hero.offsetHeight + depth(LAST - HOLD)) + "px");
     lay();
     ScrollTrigger.addEventListener("refreshInit", lay);
+    choose.classList.add("arriving");
 
     const story = gsap.timeline({
       defaults: { ease: "none" },
@@ -506,57 +499,45 @@
         const landed = land.k > 0.998;
         hero.classList.toggle("landing", land.k > 0);
         hero.classList.toggle("landed", landed);
+        choose.classList.toggle("arriving", !landed);
         film.hidden = landed;
         place();
-        drawNav();
       },
       scrollTrigger: { trigger: hero, start: "top top", end: () => "+=" + depth(LAST), pin: true, scrub: 0.35, onRefresh: () => (measure(), place()) },
     });
 
     const say = (index, from, to) => {
-      const line = lines[index];
-      story.fromTo(line, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.16 }, from).fromTo($("span", line), { y: 18 }, { y: 0, duration: 0.3, ease: "power3.out" }, from);
-      if (to) story.to(line, { autoAlpha: 0, duration: 0.14 }, to);
+      story.fromTo(lines[index], { autoAlpha: 0, y: 8 }, { autoAlpha: 1, y: 0, duration: 0.25, ease: "power2.out" }, from).to(lines[index], { autoAlpha: 0, duration: 0.18 }, to);
     };
     const come = (name, at) => story.to(pile, { [name]: 1, duration: 0.7, ease: "power3.inOut" }, at);
 
     story
-      .to(copy, { y: -70, autoAlpha: 0, duration: 0.7, ease: "power1.in" }, 0)
-      .to("#cue", { y: 14, opacity: 0, duration: 0.3 }, 0)
-      .fromTo(look, { up: 0.12 }, { up: 0, duration: 1.3, ease: "power2.inOut" }, 0)
-      .fromTo(share, { autoAlpha: 0, y: 60 }, { autoAlpha: 1, y: 0, duration: 0.7, ease: "power3.out" }, 0.75)
-      .fromTo("#skip-story", { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.3 }, 0.8)
-      .fromTo("#progress", { scaleX: 0 }, { scaleX: 1, duration: PRESS }, 0);
-    say(0, 0.8, 1.95);
-    say(1, 2.1, 3.0);
-    come("tabs", 2.05);
-    say(2, 3.1, 4.0);
-    come("bar", 3.05);
-    say(3, 4.1, 5.0);
-    come("room", 4.05);
-    say(4, 5.1, 6.0);
-    come("buttons", 5.05);
-    say(5, 6.1, 7.3);
-    say(6, 7.45, PRESS + 0.1);
+      .to(copy, { autoAlpha: 0, x: -24, duration: 0.5, ease: "power1.in" }, 0)
+      .to(cue, { opacity: 0, duration: 0.3 }, 0)
+      .to(go, { k: 1, duration: 1.1, ease: "power2.inOut" }, 0.1);
+    say(0, 1, 1.95);
+    say(1, 2.15, 3.7);
+    come("tabs", 2.1);
+    come("bar", 2.35);
+    come("room", 2.65);
+    come("buttons", 2.95);
+    say(2, 3.85, 4.9);
     story
-      .fromTo(shade, { "--come": 0 }, { "--come": 1, duration: 0.6 }, 7.2)
-      .to(share, { autoAlpha: 0, duration: 0.4 }, 7.2)
-      .set(press, { visibility: "visible" }, 7.2)
-      .fromTo(keys, { y: () => room.h * 0.8, rotation: (i) => [-24, 14, 30][i] }, { y: 0, rotation: 0, duration: 0.8, stagger: 0.09, ease: "back.out(1.3)" }, 7.2)
-      .to(["#skip-story", "#progress"], { autoAlpha: 0, duration: 0.2 }, PRESS)
-      .to(end, { autoAlpha: 0, y: -40, duration: 0.5 }, HOLD - 0.35)
+      .set(lines[3], { visibility: "visible" }, 5.02)
+      .fromTo(keys, { autoAlpha: 0, y: 22 }, { autoAlpha: 1, y: 0, duration: 0.4, stagger: 0.08, ease: "back.out(1.5)" }, 5.02)
+      .to(lines[4], { opacity: 0, duration: 0.25 }, HOLD - 0.3)
       .to(land, { k: 1, duration: LANDED - HOLD, ease: "power2.inOut" }, HOLD)
-      .fromTo("[data-appear]", { autoAlpha: 0, y: 26 }, { autoAlpha: 1, y: 0, duration: 0.8, stagger: 0.14, ease: "power2.out" }, LANDED - 1.1)
+      .fromTo(demo, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.7 }, HOLD + 0.5)
+      .fromTo("[data-appear]", { autoAlpha: 0, y: 14 }, { autoAlpha: 1, y: 0, duration: 0.6, stagger: 0.1, ease: "power2.out" }, LANDED - 0.8)
       .to({}, { duration: 0.01 }, LAST - 0.01);
-    gsap.set(end, { autoAlpha: 1 });
-    gsap.set(overlay, { visibility: "visible" });
+    gsap.set(lines[4], { visibility: "visible" });
 
     ScrollTrigger.create({ trigger: choose, start: "top top", end: () => "+=" + depth(LAST - HOLD), pin: true });
 
     const landing = () => story.scrollTrigger.start + depth(LAST);
     const toFilm = () => {
       forced = true;
-      goTo(story.scrollTrigger.start + depth(PRESS + 1.5), 1.1);
+      goTo(story.scrollTrigger.start + depth(PRESS + 1), 1);
       if (!pressed) {
         pressed = true;
         release.timeScale(1).play();
@@ -568,7 +549,7 @@
       if (!story.scrollTrigger.isActive || story.time() > PRESS || event.repeat) return;
       event.preventDefault();
       // From the very top, let everything arrive before it is swept away.
-      goTo(story.scrollTrigger.start + depth(PRESS + 1.5), story.time() < 7 ? 3.4 : 1.1);
+      goTo(story.scrollTrigger.start + depth(PRESS + 1), story.time() < 5 ? 3 : 1);
     };
     addEventListener("keydown", onKey, true);
 
@@ -591,13 +572,10 @@
     addEventListener("click", onLink);
 
     ScrollTrigger.create({
-      start: () => landing() - 4,
+      start: 0,
       end: "max",
-      onToggle(self) {
-        pastHero = self.isActive;
-        drawNav();
-      },
       onUpdate(self) {
+        pastHero = self.scroll() > landing() - 4;
         direction = self.direction;
         drawNav();
       },
@@ -625,10 +603,9 @@
     let peel = null;
     const lead = SplitText.create(".peel-lead", { type: "words" });
     gsap
-      .timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#peel", start: "top top", end: "+=190%", pin: true, scrub: 0.35 } })
+      .timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#peel", start: "top top", end: "+=120%", pin: true, scrub: 0.35 } })
       .fromTo(lead.words, { opacity: 0.16 }, { opacity: 1, duration: 0.05, stagger: 0.012 }, 0)
       .to(strip, { k: 1, duration: 0.72, ease: "power1.inOut", onUpdate: () => peel && peel.draw(strip.k) }, 0.14)
-      .fromTo(".band-title", { scale: 0.93, transformOrigin: "0% 50%" }, { scale: 1, duration: 0.6, ease: "power2.out" }, 0.3)
       .fromTo(".peel-foot", { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 0.12, ease: "power2.out" }, 0.74)
       .to({}, { duration: 0.08 });
     Peel($("#peel-canvas"), paintBar).then((made) => {
@@ -646,22 +623,22 @@
 
     duo.fall = knock(yours);
     gsap
-      .timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#pair", start: "top 96%", end: "center 52%", scrub: 0.4 } })
-      .fromTo("#yours", { rotationY: 34, xPercent: -18, z: -340 }, { rotationY: innerWidth > 860 ? 9 : 0, xPercent: 0, z: 0 }, 0)
-      .fromTo("#theirs", { rotationY: -34, xPercent: 18, z: -340 }, { rotationY: innerWidth > 860 ? -9 : 0, xPercent: 0, z: 0 }, 0);
-    ScrollTrigger.create({ trigger: "#pair", start: "center 58%", once: true, onEnter: () => gsap.delayedCall(0.5, () => !duo.touched && !duo.clear && clearYours(true)) });
+      .timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#pair", start: "top 98%", end: "center 60%", scrub: 0.4 } })
+      .fromTo("#yours", { rotationY: 16, xPercent: -6, z: -120 }, { rotationY: 0, xPercent: 0, z: 0 }, 0)
+      .fromTo("#theirs", { rotationY: -16, xPercent: 6, z: -120 }, { rotationY: 0, xPercent: 0, z: 0 }, 0);
+    ScrollTrigger.create({ trigger: "#pair", start: "center 62%", once: true, onEnter: () => gsap.delayedCall(0.5, () => !duo.touched && !duo.clear && clearYours(true)) });
 
-    /* ---- The key board: it drops in, and a ripple runs along it ---- */
+    /* ---- The keys: they come in, and a ripple runs along them ---- */
 
     const board = [...caps.values()];
-    gsap.set(board, { y: -120, rotationX: 60, autoAlpha: 0, transformOrigin: "50% 100%" });
+    gsap.set(board, { y: 16, autoAlpha: 0 });
     ScrollTrigger.create({
       trigger: "#board",
-      start: "top 78%",
+      start: "top 84%",
       once: true,
       onEnter() {
-        gsap.to(board, { y: 0, rotationX: 0, autoAlpha: 1, duration: 0.95, ease: "bounce.out", stagger: 0.06, clearProps: "transform,visibility,opacity" });
-        board.forEach((key, i) => gsap.delayedCall(1.5 + i * 0.13, () => strike(key, 900)));
+        gsap.to(board, { y: 0, autoAlpha: 1, duration: 0.9, ease: "expo.out", stagger: 0.05, clearProps: "transform,visibility,opacity" });
+        board.forEach((key, i) => gsap.delayedCall(0.9 + i * 0.09, () => strike(key, 420)));
       },
     });
 
@@ -677,7 +654,8 @@
       removeEventListener("keydown", onKey, true);
       removeEventListener("click", onLink);
       lap.style.marginTop = "";
-      for (const node of [screen, canvas, ...stills, overlay, ...Object.values(part), ...labels]) node.removeAttribute("style");
+      choose.classList.remove("arriving");
+      for (const node of [screen, canvas, ...stills, rig, copy, ...Object.values(part), ...labels]) node.removeAttribute("style");
     };
   }
 
@@ -686,7 +664,7 @@
     ctx.fillStyle = "#2d2e30";
     ctx.fillRect(0, 0, width, height);
     const narrow = width < 700;
-    const size = Math.min(height * 0.23, width * (narrow ? 0.052 : 0.0315));
+    const size = Math.min(height * 0.19, width * (narrow ? 0.045 : 0.0175));
     const font = (weight) => `${weight} ${size}px "Google Sans", Roboto, "Segoe UI", system-ui, Arial, sans-serif`;
     const words = narrow ? "Sharing this tab" : "Sharing this tab to meet.google.com";
     ctx.textBaseline = "middle";
@@ -694,8 +672,8 @@
     const stop = ctx.measureText("Stop sharing").width + size * 1.9;
     ctx.font = font(400);
     const said = ctx.measureText(words).width;
-    const icon = size * 1.5;
-    let x = (width - (icon + size * 0.8 + said + size * 1.3 + stop)) / 2;
+    const icon = size * 1.4;
+    let x = (width - Math.min(width, 1120)) / 2 + parseFloat(getComputedStyle($(".peel-lead")).paddingLeft);
     const y = height / 2;
 
     ctx.strokeStyle = "#a8c7fa";
@@ -801,27 +779,12 @@
     );
   }
 
-  // The room the film was playing in: the curtains part as you scroll.
+  // The small stage at the end: the curtains part as it comes into view.
   function cinema() {
-    const folds = (side) => $$(`.drape.${side} i`);
-    const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#cinema", start: "top top", end: "+=130%", pin: true, scrub: 0.4 } });
+    const tl = gsap.timeline({ defaults: { ease: "none" }, scrollTrigger: { trigger: "#cinema", start: "top 88%", end: "bottom 94%", scrub: 0.5 } });
     for (const [side, sign] of [["left", -1], ["right", 1]]) {
-      folds(side).forEach((fold, i) => tl.fromTo(fold, { x: 0, scaleX: 1.06 }, { x: () => sign * i * fold.offsetWidth * 0.78, scaleX: 0.6, duration: 0.62, ease: "power2.inOut" }, (5 - i) * 0.022));
+      $$(`.drape.${side} i`).forEach((fold, i) => tl.fromTo(fold, { x: 0, scaleX: 1.06 }, { x: () => sign * i * fold.offsetWidth * 0.9, scaleX: 0.34, duration: 0.8, ease: "power2.inOut" }, (4 - i) * 0.03));
     }
-    tl.fromTo("#cinema", { "--open": 0 }, { "--open": 1, duration: 0.5 }, 0.12)
-      .fromTo("#c-screen", { scale: 0.9 }, { scale: 1, duration: 0.75, ease: "power2.out" }, 0.05)
-      .fromTo(".row-back", { yPercent: 46 }, { yPercent: 0, duration: 0.8, ease: "power2.out" }, 0)
-      .fromTo(".row-front", { yPercent: 110 }, { yPercent: 0, duration: 0.8, ease: "power2.out" }, 0)
-      .fromTo(".c-text > *", { y: 46, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.24, stagger: 0.09, ease: "power3.out" }, 0.46)
-      .to({}, { duration: 0.1 });
-    if (matchMedia("(hover: hover)").matches) {
-      const back = gsap.quickTo(".row-back", "x", { duration: 0.9, ease: "power3" });
-      const front = gsap.quickTo(".row-front", "x", { duration: 0.9, ease: "power3" });
-      $("#cinema").addEventListener("pointermove", (event) => {
-        const lean = event.clientX / innerWidth - 0.5;
-        back(lean * -22);
-        front(lean * -58);
-      });
-    }
+    tl.fromTo("#cinema", { "--open": 0 }, { "--open": 1, duration: 0.7 }, 0.2).fromTo(".c-text > *", { y: 18, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.3, stagger: 0.08, ease: "power2.out" }, 0.55);
   }
 })();

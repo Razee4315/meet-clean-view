@@ -73,6 +73,8 @@ test.describe("what search engines read", () => {
         expect(existsSync(file), link).toBe(true);
         if (part) expect(await readFile(file, "utf8"), link).toContain(`id="${part}"`);
       }
+      await page.setViewportSize({ width: 360, height: 740 }); // and it fits a small phone
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
       expect(await readFile(path.join(SITE, "sitemap.xml"), "utf8")).toContain(`<loc>${LIVE + name}</loc>`);
     });
   }
@@ -119,8 +121,11 @@ test.describe("in motion", () => {
   test("everything piles up, one key press clears it, and scrolling back undoes that", async ({ page }) => {
     await page.goto(HOME);
     await settled(page);
-    await page.evaluate(() => scrollTo(0, innerHeight * 2.6));
-    await expect.poll(() => page.locator("#share-number").textContent().then(Number)).toBeLessThan(60);
+    const barAt = () => page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('#call [data-piece="bar"]')).transform).f);
+    expect(await barAt()).toBeLessThan(-10); // Chrome's bar waits above the window
+    await page.evaluate(() => scrollTo(0, innerHeight * 1.7));
+    await expect.poll(barAt).toBe(0);
+    await expect(page.locator(".say-still")).toBeVisible();
     await page.keyboard.press("Alt+Shift+H");
     await expect.poll(() => page.evaluate(() => Film.night), { timeout: 20_000 }).toBeGreaterThan(0.9);
     await expect(page.locator('#call [data-piece="bar"] .piece-in')).toBeHidden();
@@ -138,12 +143,24 @@ test.describe("in motion", () => {
     await expect(page.locator("#d-caption")).toHaveText("Showing only the screen");
   });
 
+  test("nothing sticks out sideways, and the headline and button fit a short window", async ({ page }) => {
+    for (const [width, height] of [[1536, 682], [820, 1180], [390, 844]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(HOME);
+      await settled(page);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+      await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
+      await expect(page.locator(".hero-actions .btn")).toBeInViewport({ ratio: 1 });
+    }
+  });
+
   test("the whole page can be scrolled through", async ({ page }) => {
     await page.goto(HOME);
     await settled(page);
     for (const share of [0.2, 0.4, 0.5, 0.65, 0.75, 0.85, 1]) await scrollTo(page, share);
     await expect(page.locator(".c-text .btn")).toBeVisible();
     await expect(page.locator(".foot")).toBeInViewport();
+    await expect(page.locator("#nav")).toHaveClass(/is-solid/); // up to the very last pixel
   });
 
   test("without WebGL there are still pictures instead of the film", async ({ page }) => {

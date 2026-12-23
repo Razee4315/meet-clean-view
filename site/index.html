@@ -104,7 +104,6 @@
       <nav class="nav-links" aria-label="Main">
         <a href="#choose">Try it</a>
         <a href="#install">Install</a>
-        <a href="#questions">Questions</a>
       </nav>
       <button class="pause" id="pause" type="button" aria-pressed="false" aria-label="Pause the film"><svg><use href="#i-pause" /></svg><svg><use href="#i-play" /></svg></button>
       <a class="btn btn-small" href="clean-view.zip" download>Download</a>
@@ -116,9 +115,10 @@
         <div class="hero-copy" id="hero-copy">
           <h1 class="headline" id="headline">Google Meet covers up the screen you share.</h1>
           <p class="hero-sub" data-intro>Clean View hides Meet's bars, faces and buttons with one key, so you see only the screen.</p>
-          <p class="hero-actions" data-intro><a class="btn" href="clean-view.zip" download>Download for Chrome</a><span>Free, no account</span></p>
+          <p class="hero-actions" data-intro><a class="btn" href="clean-view.zip" download>Download for Chrome</a></p>
         </div>
 
+        <div class="rig" id="rig">
         <div class="call" id="call" role="img" aria-label="A Google Meet call in a browser window. The shared screen is one tile, surrounded by Chrome's sharing bar, browser tabs, a presenting label, camera tiles and a row of call buttons.">
           <div class="call-screen" id="screen"><img class="still" src="assets/day.webp" width="1536" height="864" alt="" fetchpriority="high" /><img class="still still-night" src="assets/night.webp" width="1536" height="864" alt="" loading="lazy" /><canvas class="film" aria-hidden="true"></canvas></div>
 
@@ -154,31 +154,16 @@
           </div>
         </div>
 
-        <!-- Lies exactly over the film and shrinks with it. -->
-        <div class="overlay" id="overlay">
-          <p class="share" id="share" aria-hidden="true"><b id="share-number">100</b><i>%</i></p>
-          <div class="subs" id="subs">
-            <p class="sub"><span>You share a video to watch it together.</span></p>
-            <p class="sub"><span>Chrome adds its tabs.</span></p>
-            <p class="sub"><span>Then a bar to say you're sharing.</span></p>
-            <p class="sub"><span>Meet adds everyone's faces.</span></p>
-            <p class="sub"><span>And a row of buttons.</span></p>
-            <p class="sub sub-still"><span>Your video is left with <b id="share-left">about half</b> of the window.</span></p>
-            <p class="sub"><span>One key press clears it.</span></p>
-          </div>
+        <!-- One line under the window tells the story. Only one of these shows at a time. -->
+        <div class="says" id="says">
+          <p class="say cue" id="cue" aria-hidden="true"><span>Scroll to see the problem</span></p>
+          <p class="say"><span>You share a video to watch it together.</span></p>
+          <p class="say"><span>Chrome and Meet pile things on top.</span></p>
+          <p class="say say-still"><span>Your video is left with <b id="share-left">about half</b> of the window.</span></p>
+          <p class="say say-press"><button class="press" type="button" id="press" aria-label="Press Alt Shift H to clear the screen"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd></button></p>
+          <p class="say end-title" id="end-title">Lights down, screen up.</p>
         </div>
-
-        <i class="shade" id="shade" aria-hidden="true"></i>
-        <button class="press" type="button" id="press" aria-label="Press Alt Shift H to clear the screen"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd></button>
-
-        <div class="hero-end" id="hero-end">
-          <p class="end-title">Lights down, screen up.</p>
-          <p class="end-sub">One key hides it all. Press it again and Meet is back.</p>
         </div>
-
-        <p class="cue" id="cue" aria-hidden="true">Scroll to see the problem<i></i></p>
-        <a class="skip-story" id="skip-story" href="#choose">Skip</a>
-        <i class="progress" id="progress" aria-hidden="true"></i>
       </section>
 
       <!-- The film lands in this window, and you take over. -->
@@ -187,7 +172,6 @@
         <div class="wrap">
           <div class="choose-head">
             <h2 class="title" data-appear>Your turn. Switch it on.</h2>
-            <p class="lede" data-appear>This is Meet as usual. Turn Clean View on, then choose what stays.</p>
           </div>
 
           <div class="try">
@@ -246,13 +230,13 @@
       <!-- Chrome's sharing bar, peeled off. -->
       <section class="peel dark" id="sharing-bar">
         <div class="peel-in" id="peel">
-          <p class="peel-lead">Chrome keeps this on top of every tab. Even in full screen.</p>
+          <p class="peel-lead">Chrome keeps this bar on top, even in full screen.</p>
           <div class="band" id="band">
             <h2 class="band-title">No “Sharing this tab” bar.</h2>
             <div class="band-strip" id="band-strip" aria-hidden="true"><svg><use href="#i-present" /></svg><span>Sharing this tab to meet.google.com</span><b>Stop sharing</b></div>
           </div>
           <canvas class="peel-canvas" id="peel-canvas" aria-hidden="true"></canvas>
-          <p class="peel-foot">Share the tab from Clean View instead of from Meet, and the bar never shows up. <a class="link" href="remove-sharing-this-tab-bar/">How that works</a></p>
+          <p class="peel-foot">Share the tab from Clean View and it never shows up. <a class="link" href="remove-sharing-this-tab-bar/">How that works</a></p>
         </div>
       </section>
 
@@ -261,11 +245,11 @@
         <div class="wrap">
           <div class="duo-head">
             <h2 class="title" data-lines>Nothing changes for others.</h2>
-            <p class="lede" data-reveal>Only your own window changes. The people in your call see no difference, and nothing is sent anywhere.</p>
+            <p class="lede" data-reveal>Only your own window changes, and nothing is sent anywhere.</p>
           </div>
           <div class="pair" id="pair">
             <figure class="seat" id="yours"><div class="mini-call"></div><figcaption>Your window</figcaption></figure>
-            <figure class="seat" id="theirs"><div class="mini-call"></div><figcaption>Zoe's window, same call</figcaption></figure>
+            <figure class="seat" id="theirs"><div class="mini-call"></div><figcaption>Zoe's window</figcaption></figure>
           </div>
           <p class="duo-press"><button class="chord" type="button" id="duo-press" aria-pressed="false" aria-label="Clean View in your window"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd></button></p>
         </div>
@@ -277,17 +261,16 @@
         <section class="keys" id="keys">
           <div class="wrap">
             <h2 class="title" data-lines>One key for each thing.</h2>
-            <p class="lede" data-reveal>They work while Clean View is on. Press them here to see what they do.</p>
             <div class="board" id="board">
-              <button class="key" type="button" data-press="f"><i class="mini m-full"><i></i><i></i></i><b>F</b><span>Full screen</span></button>
-              <button class="key" type="button" data-press="c"><i class="mini m-chat"><i></i><i></i></i><b>C</b><span>Chat</span></button>
-              <button class="key" type="button" data-press="v"><i class="mini m-people"><i></i><i></i><i></i><i></i></i><b>V</b><span>People</span></button>
-              <button class="key" type="button" data-press="b"><i class="mini m-buttons"><i></i><i></i><i></i><i></i></i><b>B</b><span>Call buttons</span></button>
-              <button class="key" type="button" data-press="z"><i class="mini m-fill"><i></i></i><b>Z</b><span>Fill the screen</span></button>
-              <button class="key" type="button" data-press="+"><i class="mini m-zoom"><i></i><i></i></i><b>+</b><span>Zoom in</span></button>
-              <button class="key" type="button" data-press="n"><i class="mini m-next"><i></i><i></i></i><b>N</b><span>Next video</span></button>
-              <button class="key" type="button" data-press="p"><i class="mini m-pop"><i></i><i></i></i><b>P</b><span>Pop out</span></button>
-              <button class="key" type="button" data-press="escape"><i class="mini m-esc"><i></i><i></i><i></i></i><b>Esc</b><span>Back to Meet</span></button>
+              <button class="key" type="button" data-press="f"><b>F</b><span>Full screen</span></button>
+              <button class="key" type="button" data-press="c"><b>C</b><span>Chat</span></button>
+              <button class="key" type="button" data-press="v"><b>V</b><span>People</span></button>
+              <button class="key" type="button" data-press="b"><b>B</b><span>Call buttons</span></button>
+              <button class="key" type="button" data-press="z"><b>Z</b><span>Fill the screen</span></button>
+              <button class="key" type="button" data-press="+"><b>+</b><span>Zoom in</span></button>
+              <button class="key" type="button" data-press="n"><b>N</b><span>Next video</span></button>
+              <button class="key" type="button" data-press="p"><b>P</b><span>Pop out</span></button>
+              <button class="key" type="button" data-press="escape"><b>Esc</b><span>Back to Meet</span></button>
             </div>
           </div>
         </section>
@@ -307,10 +290,9 @@
                 </li>
                 <li>
                   <h3>Load unpacked</h3>
-                  <p>Choose the unzipped folder, then pin Clean View to the toolbar.</p>
+                  <p>Choose the unzipped folder. Then join a call and press <span class="together"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd>.</span></p>
                 </li>
               </ol>
-              <p class="after-steps" data-reveal>Then join a call and press <span class="together"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd>.</span></p>
             </div>
             <div class="bench" id="bench" role="img" aria-label="The three steps, acted out: a zip opens into a folder, Developer mode is switched on, and the folder becomes an extension pinned to Chrome's toolbar.">
               <div class="bw">
@@ -330,7 +312,7 @@
 
         <section class="questions" id="questions">
           <div class="wrap questions-row">
-            <h2 class="title" data-lines>Questions people ask.</h2>
+            <h2 class="title" data-lines>Questions.</h2>
             <div class="answers">
               <details>
                 <summary>How do I hide the buttons and tiles in Google Meet?</summary>
@@ -349,42 +331,30 @@
                 <p>Yes. Press <kbd>+</kbd> while Clean View is on, or hold <kbd>Ctrl</kbd> and turn the mouse wheel. Drag the picture to look around, and press <kbd>0</kbd> to see all of it again. Only your own view gets larger.</p>
               </details>
               <details>
-                <summary>Can other people in the call tell that I use it?</summary>
-                <p>No. Clean View covers the Meet page in your own browser. Your camera, your microphone and what you share are not touched.</p>
-              </details>
-              <details>
                 <summary>What does it collect about me?</summary>
                 <p>Nothing. It has no server and sends nothing anywhere. It keeps your menu choices on your own computer, and it only runs on meet.google.com. The <a class="link" href="https://github.com/Razee4315/meet-clean-view">source code</a> is on GitHub, so you can check.</p>
               </details>
               <details>
-                <summary>Is it free, and is it in the Chrome Web Store?</summary>
-                <p>It is free. It is not in the Chrome Web Store, so you download it here and load it yourself. That takes three steps, <a class="link" href="#install">shown above</a>.</p>
-              </details>
-              <details>
-                <summary>Which browsers does it work in?</summary>
-                <p>Google Chrome 116 or newer, on a computer. It does not work on phones, because Chrome for phones has no extensions.</p>
+                <summary>Is it free, and where does it work?</summary>
+                <p>It is free. It works in Google Chrome 116 or newer on a computer, not on phones. It is not in the Chrome Web Store, so you <a class="link" href="#install">load it yourself</a> in three steps.</p>
               </details>
             </div>
           </div>
         </section>
       </div>
 
-      <!-- The room the film was playing in all along. -->
+      <!-- One small stage, and the curtains open. -->
       <section class="closing dark" id="download" aria-label="Download">
-        <div class="cinema" id="cinema">
-          <div class="room"></div>
-          <div class="c-screen" id="c-screen">
-            <img class="still" src="assets/night.webp" width="1536" height="864" alt="" loading="lazy" /><canvas class="film" aria-hidden="true"></canvas>
+        <div class="wrap">
+          <div class="cinema" id="cinema">
+            <div class="c-screen" id="c-screen"><img class="still" src="assets/night.webp" width="1536" height="864" alt="" loading="lazy" /><canvas class="film" aria-hidden="true"></canvas></div>
             <div class="c-text">
-              <p class="title">Now showing:<br />only your screen.</p>
+              <p class="title">Only your screen.</p>
               <a class="btn btn-paper" href="clean-view.zip" download>Download for Chrome</a>
             </div>
+            <div class="drape left" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="drape right" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
           </div>
-          <div class="drape left" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="drape right" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="valance" aria-hidden="true"></div>
-          <div class="row row-back" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="row row-front" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
       </section>
     </main>

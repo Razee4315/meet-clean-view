@@ -15,7 +15,7 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
   const SCENE = `#version 300 es
 precision highp float;
 uniform vec2 uRes, uMouse, uAt;
-uniform float uTime, uNight, uWave, uTilt, uRise[8];
+uniform float uTime, uNight, uWave, uRise[8];
 uniform sampler2D uPaper;
 out vec4 result;
 
@@ -38,7 +38,7 @@ vec3 tone(int day, int dusk, int night) {
 // Lay one sheet. d is the distance to its edge, positive inside. "lift" is how far it stands off the sheet below.
 void lay(float d, vec3 c, float g, float lift, float dark) {
   col *= 1. - dark * exp(min(d, 0.) / lift);
-  vec3 face = c * (1. + g * .46);
+  vec3 face = c * (1. + g * .32);
   float edge = max(px, .0009);
   face += (c * .5 + .05) * smoothstep(edge * 1.5, 0., abs(d - edge)) * mix(.62, .34, uNight);
   col = mix(col, face, smoothstep(-px, px, d));
@@ -97,12 +97,11 @@ void main() {
   px = back / uRes.y;
   vec2 q = vec2((uv.x - .5) * shape, uv.y) * back;
   float t = uTime;
-  q.y += uTilt * back; // the camera looks up, and the hills sink
 
   // The wave that runs out from the key press bends the paper as it passes.
   float ring = 0.;
   if (uWave > .001 && uWave < .999) {
-    vec2 from = q - vec2((uAt.x - .5) * shape, uAt.y + uTilt) * back;
+    vec2 from = q - vec2((uAt.x - .5) * shape, uAt.y) * back;
     float r = length(from);
     ring = exp(-pow((r - uWave * 2.3) / .16, 2.)) * (1. - uWave);
     q -= from / max(r, .001) * ring * .07;
@@ -172,9 +171,9 @@ void main() {
   lay(.148 - toSun, mix(RGB(0xfafafc), RGB(0xffdfae), dusk), grain(q), .02, .22);
 
   // ---- clouds
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 3; i++) {
     float k = float(i), width = side * 2. + .7;
-    float x = mod((k * .29 + hash(k + 5.) * .1 + .06) * width + t * (.008 + .003 * k), width) - width * .5;
+    float x = mod((k * .37 + hash(k + 5.) * .1 + .06) * width + t * (.008 + .003 * k), width) - width * .5;
     vec2 p = q - vec2(x, .66 + .085 * k * back + uRise[1] * .8) - m * (.014 + .006 * k);
     lay(cloud(p, .062 + .016 * hash(k + 2.)), tone(0xf3f5ff, 0xb1a9ea, 0x2b3a80), grain(q), .014, .2);
   }
@@ -219,12 +218,12 @@ void main() {
 
   a = q + m * vec2(.038, .012) + vec2(.0, uRise[5]);
   float d = grey(a.x) - a.y;
-  WOOD(grey, a.x, a.y, .052, .062, .56, 11., d)
+  WOOD(grey, a.x, a.y, .052, .056, .72, 11., d)
   lay(d, tone(0x8d8d99, 0x575a96, 0x19214f), grain(a + .1), .034, .34);
 
   a = q + m * vec2(.056, .017) + vec2(.0, uRise[6]);
   d = slate(a.x) - a.y;
-  WOOD(slate, a.x, a.y, .078, .105, .42, 23., d)
+  WOOD(slate, a.x, a.y, .078, .088, .62, 23., d)
   lay(d, tone(0x3b3d47, 0x292b4c, 0x10142f), grain(a + .8), .036, .42);
 
   // ---- the house, its smoke, and somebody home
@@ -252,12 +251,6 @@ void main() {
   d = ink(a.x) - a.y;
   lay(d, tone(0x111114, 0x0e0f1a, 0x090b18), grain(a + .4) * 1.5, .03, .5);
   col += RGB(0xffab4a) * exp(-length((h - vec2(.02, -.03)) * vec2(.7, 1.6)) * 15.) * .16 * glow * step(0., d);
-
-  // Two dark pines right by the lens, at the edges.
-  a = q + m * vec2(.13, .035) + vec2(.0, uRise[7] * 1.3);
-  d = max(pine(a - vec2(side * .99, -.10), .56, 7.), pine(a - vec2(side * .865, -.12), .38, 5.4));
-  d = max(d, pine(a - vec2(-side * 1.0, -.14), .46, 6.2));
-  lay(d, tone(0x0c0c0e, 0x0a0a12, 0x06070f), grain(a), .05, .4);
 
   col += ring * vec3(.34, .40, .62);
   col *= 1. - .34 * dark * smoothstep(.45, 1.25, length((uv - .5) * vec2(1.25, 1.1)) * 1.35);
@@ -374,7 +367,6 @@ void main() {
     wave: 0, // 0 to 1 as the ring from the key press runs out
     at: { x: 0.5, y: 0.5 }, // where it starts, from the bottom left
     rise: new Array(8).fill(0), // each layer folded away (1) or standing (0)
-    tilt: 0, // how far the camera looks up, in the hero only
     mouse: { x: 0, y: 0 },
     quality: 1,
   };
@@ -434,7 +426,6 @@ void main() {
     gl.viewport(0, 0, w, h);
     gl.uniform2f(scene.at("uRes"), w, h);
     gl.uniform1f(scene.at("uWave"), screen.size ? Film.wave : 0);
-    gl.uniform1f(scene.at("uTilt"), screen.size ? Film.tilt : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     ctx.drawImage(board, 0, board.height - h, w, h, 0, 0, w, h);
   }
