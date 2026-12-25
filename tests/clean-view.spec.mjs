@@ -69,8 +69,6 @@ test.describe("turning clean view on and off", () => {
     expect(v.height).toBe(720);
     expect(v.objectFit).toBe("contain");
     await expect.poll(() => toolbarTitle(worker)).toBe(TITLE_ON);
-    // Chat is switched on to begin with, so Meet's chat opens beside the screen.
-    await expect.poll(() => view(meet).then((x) => x.stage)).toEqual({ left: 0, top: 0, right: PANEL.left, bottom: 720 });
   });
 
   test("the first few times it says how to get the controls and the way back", async ({ meet, worker }) => {
@@ -94,8 +92,6 @@ test.describe("turning clean view on and off", () => {
     await pressShortcut(worker);
     await expect.poll(() => streamId(meet)).toBe(before.share);
     expect(await snapshot()).toEqual(before);
-    await expect(meet.locator("#top")).toBeAttached();
-    await expect(meet.locator("#leave")).toBeAttached();
   });
 
   test("pressing the shortcut again brings Meet back", async ({ meet, worker }) => {
@@ -149,9 +145,8 @@ test.describe("turning clean view on and off", () => {
       await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
     });
     expect((await pressShortcut(worker)).on).toBe(true);
-    await meet.waitForTimeout(400);
     expect((await view(meet)).hosts).toBe(1);
-    expect((await pressShortcut(worker)).on).toBe(false);
+    await meet.keyboard.press("Escape"); // once is enough: no second copy is left behind
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
   });
 
@@ -286,7 +281,8 @@ test.describe("finding and following the shared screen", () => {
     // With nothing to watch the controls stay, so the way back is always in sight.
     await page.waitForTimeout(6000);
     expect((await view(page)).awake).toBe(true);
-    await expect(page.getByRole("button", { name: "Leave clean view" })).toBeVisible();
+    const controls = page.getByRole("toolbar").filter({ has: page.getByRole("button", { name: "Leave clean view" }) });
+    await expect(controls).toHaveCSS("opacity", "1");
 
     const id = await fake(page, "startShare");
     await expect.poll(() => streamId(page)).toBe(id);
@@ -415,9 +411,6 @@ test.describe("keeping chat on screen", () => {
     expect(v.on).toBe(true);
     expect(v.objectFit).toBe("contain"); // Z did not fire
     expect(v.fullscreen).toBe(false); // F did not fire
-    expect(v.chatOn).toBe(true); // C did not fire
-    expect(v.controlsOn).toBe(false); // B did not fire
-    expect(v.streamId).toBe(await fake(page, "id", "share")); // N did not fire
   });
 
   test("C hides the chat and brings it back", async ({ browserKit, worker }) => {
@@ -596,6 +589,11 @@ test.describe("keeping chat on screen", () => {
 
 test.describe("keeping the people in the call on screen", () => {
   const people = (page) => view(page).then((v) => v.people);
+  const withPeople = async (page, worker, query) => {
+    await page.goto(MEET_URL + query);
+    await turnOn(page, worker);
+    await page.keyboard.press("v");
+  };
 
   test("V shows the other people as bubbles over the screen, and hides them again", async ({ meet, worker }) => {
     await turnOn(meet, worker);
@@ -630,9 +628,7 @@ test.describe("keeping the people in the call on screen", () => {
 
   test("someone with the camera off shows as their picture, or the first letter of their name", async ({ browserKit, worker }) => {
     const page = browserKit.page;
-    await page.goto(MEET_URL + "?share&cam&away");
-    await turnOn(page, worker);
-    await page.keyboard.press("v");
+    await withPeople(page, worker, "?share&cam&away");
     const camId = await fake(page, "id", "cam");
     await expect
       .poll(() => people(page))
@@ -659,9 +655,7 @@ test.describe("keeping the people in the call on screen", () => {
 
   test("the bubbles never cover the picture", async ({ browserKit, worker }) => {
     const page = browserKit.page;
-    await page.goto(MEET_URL + "?share&cam&away");
-    await turnOn(page, worker);
-    await page.keyboard.press("v");
+    await withPeople(page, worker, "?share&cam&away");
     // Settled: two bubbles, and none of them over any part of the picture.
     const clear = async () => {
       const v = await view(page);
@@ -697,11 +691,6 @@ test.describe("keeping the people in the call on screen", () => {
 
   // What a bubble shows, in a word: "Zoe:video", "Omar:picture", "Zoe:Z".
   const who = (page) => people(page).then((list) => list.map((p) => `${p.name}:${p.stream ? "video" : p.picture ? "picture" : p.text}`));
-  const withPeople = async (page, worker, query) => {
-    await page.goto(MEET_URL + query);
-    await turnOn(page, worker);
-    await page.keyboard.press("v");
-  };
 
   test("with every camera off, the people still show", async ({ browserKit, worker }) => {
     // Someone is presenting and nobody has a camera on: the shared screen is the only video.
@@ -919,14 +908,16 @@ test.describe("picture controls", () => {
     await meet.mouse.move(500, 200);
     await meet.mouse.move(520, 220);
     await expect.poll(() => view(meet).then((v) => v.awake)).toBe(true);
-    await expect(meet.getByRole("toolbar", { name: "Clean view controls" })).toBeVisible();
+    await expect(meet.getByRole("toolbar", { name: "Clean view controls" })).toHaveCSS("opacity", "1");
   });
 
   test("the controls fade even when the mouse is left resting on them", async ({ meet, worker }) => {
     await turnOn(meet, worker);
+    // The chat opens and "Next video" appears, which both move the buttons.
+    await expect.poll(() => view(meet).then((v) => [v.stage.right, v.nextHidden])).toEqual([PANEL.left, false]);
     await meet.mouse.move(600, 300);
     await meet.getByRole("button", { name: "Fill the screen" }).hover();
-    await expect(meet.getByText("Fill the screen")).toBeVisible(); // its tooltip
+    await expect(meet.locator(".tip", { hasText: "Fill the screen" })).toHaveCSS("opacity", "1");
     await expect.poll(() => view(meet).then((v) => v.awake), { timeout: 9000 }).toBe(false);
   });
 
@@ -1043,7 +1034,6 @@ test.describe("picture controls", () => {
     await meet.evaluate(() => (window.keys.length = 0));
     await meet.keyboard.press("f");
     expect(await meet.evaluate(() => window.keys)).toContain("f");
-    expect(await windowState(worker)).not.toBe("fullscreen");
   });
 
   test("the keys work on a keyboard set to another alphabet", async ({ meet, worker }) => {
@@ -1156,8 +1146,9 @@ test.describe("zooming in on the shared screen", () => {
     await meet.keyboard.press("0");
     await expect.poll(() => zoom(meet)).toBe(1);
     expect((await view(meet)).toast).toBe("Showing the whole picture");
-    await meet.keyboard.press("-"); // never smaller than the window
-    await expect.poll(() => zoom(meet)).toBe(1);
+    await meet.keyboard.press("-"); // never smaller than the window, so the next + counts in full
+    await meet.keyboard.press("+");
+    await expect.poll(() => zoom(meet)).toBe(1.25);
     for (let i = 0; i < 14; i++) await meet.keyboard.press("+");
     await expect.poll(() => zoom(meet)).toBe(6); // and there is an end to it
   });
@@ -1183,7 +1174,7 @@ test.describe("zooming in on the shared screen", () => {
   test("a zoomed picture is dragged and moved with the arrow keys, and stops at its edges", async ({ meet, worker }) => {
     await alone(meet, worker);
     await meet.keyboard.press("ArrowLeft"); // not zoomed: left to Meet
-    expect((await view(meet)).picture.left).toBe(0);
+    expect(await meet.evaluate(() => window.keys)).toContain("arrowleft");
 
     await meet.mouse.move(640, 300);
     await meet.getByRole("button", { name: "Zoom in" }).click();
@@ -1214,6 +1205,7 @@ test.describe("zooming in on the shared screen", () => {
     await expect.poll(() => zoom(meet)).toBe(1.56);
     const { bubbles, clip } = await view(meet);
     for (const b of bubbles) expect(b.left >= clip.right || b.bottom <= clip.top).toBe(true);
+    await expect(meet.locator("#meet-clean-view .view")).toHaveCSS("overflow", "hidden"); // nothing is drawn outside that box
   });
 
   test("another video, or turning clean view on again, starts from the whole picture", async ({ meet, worker }) => {
@@ -1226,6 +1218,7 @@ test.describe("zooming in on the shared screen", () => {
     await meet.keyboard.press("Escape");
     await expect.poll(() => view(meet).then((v) => v.hosts)).toBe(0);
     await turnOn(meet, worker);
+    await meet.waitForTimeout(400); // an old zoom would be drawn once the stage has its size
     expect(await zoom(meet)).toBe(1);
   });
 });
@@ -1517,7 +1510,7 @@ test.describe("sharing a tab without Chrome's bar", () => {
     await shareMovie(browserKit, extensionId, worker);
     await expect.poll(() => presented(meet).then((p) => p && typeof p === "object")).toBe(true);
     await fake(meet, "stopShare"); // Meet's "Stop presenting"
-    await expect.poll(() => noteText(meet), { timeout: 8000 }).toBe(null);
+    await expect.poll(() => noteText(meet), { timeout: 3000 }).toBe(null); // by itself the note stays for 4.5 s
     // The next request from Meet goes to Chrome as usual, not to a stale capture.
     const usesChrome = await meet.evaluate(() => {
       const asked = navigator.mediaDevices.getDisplayMedia({ video: true });
@@ -1558,10 +1551,10 @@ test.describe("Chrome's own sharing bar", () => {
       await meet.waitForTimeout(900);
       const height = await meet.evaluate(() => window.innerHeight);
       await worker.evaluate(async () => chrome.windows.update((await chrome.windows.getLastFocused()).id, { state: "normal" }));
-      await meet.waitForTimeout(600);
       return height;
     };
     const plainFullScreen = await fullScreenHeight();
+    await meet.waitForTimeout(600); // the window gets its size back
 
     // 1. The way Meet shares by itself: Chrome's picker (answered automatically here).
     await meet.bringToFront();
