@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-export const EXTENSION_DIR = path.resolve(here, "..", "extension");
+const EXTENSION_DIR = path.resolve(here, "..", "extension");
 export const MEET_URL = "https://meet.google.com/abc-defg-hij";
 export const OTHER_URL = "https://example.com/";
 
@@ -188,7 +188,10 @@ export function view(page) {
     const stage = root.querySelector(".stage");
     const video = root.querySelector("video");
     const box = host.getBoundingClientRect();
-    const stageBox = stage.getBoundingClientRect();
+    const edges = (node) => {
+      const b = node.getBoundingClientRect();
+      return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+    };
     const coverBox = root.querySelector(".cover").getBoundingClientRect();
     const button = (action) => root.querySelector(`[data-action="${action}"]`);
     const label = (action) => button(action).getAttribute("aria-label");
@@ -203,13 +206,10 @@ export function view(page) {
       objectFit: getComputedStyle(video).objectFit,
       // How far the picture is zoomed in, and the box that clips it.
       zoom: Math.round(new DOMMatrix(getComputedStyle(video).transform).a * 100) / 100,
-      clip: (() => {
-        const b = root.querySelector(".view").getBoundingClientRect();
-        return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
-      })(),
+      clip: edges(root.querySelector(".view")),
       width: box.width,
       height: box.height,
-      stage: { left: stageBox.left, top: stageBox.top, right: stageBox.right, bottom: stageBox.bottom },
+      stage: edges(stage),
       // Some of Meet is left uncovered: the black is smaller than the window.
       holes: coverBox.width < box.width || coverBox.height < box.height,
       display: getComputedStyle(host).display,
@@ -225,17 +225,14 @@ export function view(page) {
       // Where the picture itself is drawn (inside its black bars), and where each bubble is.
       picture: (() => {
         const b = video.getBoundingClientRect();
-        if (!video.videoWidth || getComputedStyle(video).objectFit === "cover") return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
+        if (!video.videoWidth || getComputedStyle(video).objectFit === "cover") return edges(video);
         const w = Math.min(b.width, (b.height * video.videoWidth) / video.videoHeight);
         const h = (w * video.videoHeight) / video.videoWidth;
         const left = b.left + (b.width - w) / 2;
         const top = b.top + (b.height - h) / 2;
         return { left, top, right: left + w, bottom: top + h };
       })(),
-      bubbles: [...root.querySelectorAll(".faces:not([hidden]) .person:not([hidden])")].map((node) => {
-        const b = node.getBoundingClientRect();
-        return { left: b.left, top: b.top, right: b.right, bottom: b.bottom };
-      }),
+      bubbles: [...root.querySelectorAll(".faces:not([hidden]) .person:not([hidden])")].map(edges),
       // The bubbles for the other people: whose stream or picture each one shows.
       people: root.querySelector(".faces").hidden
         ? []

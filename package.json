@@ -13,7 +13,6 @@
     "site": "python -m http.server 4173 --directory site"
   },
   "devDependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.0",
     "@playwright/test": "^1.65.2"
   }
 }
