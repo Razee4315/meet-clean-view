@@ -14,7 +14,7 @@ in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
 
   const SCENE = `#version 300 es
 precision highp float;
-uniform vec2 uRes, uMouse, uAt;
+uniform vec2 uRes, uMouse;
 uniform float uTime, uNight, uWave, uRise[8];
 uniform sampler2D uPaper;
 out vec4 result;
@@ -101,7 +101,7 @@ void main() {
   // The wave that runs out from the key press bends the paper as it passes.
   float ring = 0.;
   if (uWave > .001 && uWave < .999) {
-    vec2 from = q - vec2((uAt.x - .5) * shape, uAt.y) * back;
+    vec2 from = q - vec2(0., .5) * back; // from the middle of the picture
     float r = length(from);
     ring = exp(-pow((r - uWave * 2.3) / .16, 2.)) * (1. - uWave);
     q -= from / max(r, .001) * ring * .07;
@@ -371,7 +371,6 @@ void main() {
     paused: false,
     night: 0, // 0 day, 1 night
     wave: 0, // 0 to 1 as the ring from the key press runs out
-    at: { x: 0.5, y: 0.5 }, // where it starts, from the bottom left
     rise: new Array(8).fill(0), // each layer folded away (1) or standing (0)
     mouse: { x: 0, y: 0 },
     quality: 1,
@@ -379,10 +378,7 @@ void main() {
 
   const screens = new Set();
   const sight = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      const screen = entry.target.film;
-      if (screen) screen.seen = entry.isIntersecting;
-    }
+    for (const entry of entries) entry.target.film.seen = entry.isIntersecting;
   });
 
   let gl = null;
@@ -401,9 +397,9 @@ void main() {
   // Something moved: draw every frame for a moment.
   Film.stir = (ms = 400) => (busyUntil = Math.max(busyUntil, performance.now() + ms));
 
-  // Show the film on a canvas. "size" says how large it is now; without it, the canvas is measured.
-  Film.show = (canvas, { size = null, small = 0 } = {}) => {
-    const screen = { canvas, ctx: canvas.getContext("2d", { alpha: false }), size, small, seen: false, hidden: false };
+  // Show the film on a canvas. The canvas is measured, unless its "size" is set later to say how large it is now.
+  Film.show = (canvas, { small = 0 } = {}) => {
+    const screen = { canvas, ctx: canvas.getContext("2d", { alpha: false }), size: null, small, seen: false, hidden: false };
     canvas.film = screen;
     screens.add(screen);
     sight.observe(canvas);
@@ -473,7 +469,6 @@ void main() {
     gl.uniform1f(scene.at("uTime"), clock);
     gl.uniform1f(scene.at("uNight"), Film.night);
     gl.uniform2f(scene.at("uMouse"), eased.x, eased.y);
-    gl.uniform2f(scene.at("uAt"), Film.at.x, Film.at.y);
     gl.uniform1fv(scene.at("uRise"), Film.rise);
   }
 

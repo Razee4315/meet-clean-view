@@ -13,7 +13,6 @@
   const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
   const { Film, Peel } = window;
   const lerp = (a, b, k) => a + (b - a) * k;
-  const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
   const hero = $("#top");
   const call = $("#call");
@@ -137,7 +136,7 @@
     $(`${id} .mini-call`).append(copy);
     return copy;
   });
-  const [yours, theirs] = pair;
+  const [yours] = pair;
   const duo = { clear: false, fall: null };
   const duoPress = $("#duo-press");
   const duoSeen = inSight($("#yours"), 0.5);
@@ -188,8 +187,7 @@
 
   // A web page may not open chrome:// addresses, so the next best thing is to hand it over.
   const copyButton = $("#copy");
-  copyButton.addEventListener("click", async (event) => {
-    event.stopPropagation();
+  copyButton.addEventListener("click", async () => {
     try {
       await navigator.clipboard.writeText(copyButton.dataset.copy);
       copyButton.textContent = "Copied";
@@ -303,7 +301,7 @@
     };
   });
 
-  const goTo = (top, seconds = 1.6) => (lenis ? lenis.scrollTo(top, { duration: seconds, force: true }) : scrollTo({ top, behavior: "smooth" }));
+  const goTo = (top, seconds) => (lenis ? lenis.scrollTo(top, { duration: seconds }) : scrollTo({ top, behavior: "smooth" }));
 
   // Everything Meet put on the window comes loose and drops out of it, like paper off a board.
   function knock(windowNode) {
@@ -388,7 +386,7 @@
       box.max = { w: Math.max(room.w, target.width), h: Math.max(room.h, target.height) };
       Object.assign(canvas.style, { width: box.max.w + "px", height: box.max.h + "px" });
     };
-    const box = { l: 0, t: 0, w: 2, h: 2, max: { w: 2, h: 2 } };
+    const box = { w: 2, h: 2, max: { w: 2, h: 2 } };
     film.size = () => box;
     measure();
 
@@ -743,7 +741,6 @@
     tl.call(step(0), null, 0.001)
       .set("#b-page", { opacity: 0 }, 0)
       .set(icon, { scale: 0 }, 0)
-      .set(typed, { n: 0, onUpdate: null }, 0)
       .call(() => (url.textContent = ""), null, 0.002)
       .set("#b-row", { opacity: 0, y: -10 }, 0)
       .set("#b-card", { opacity: 0 }, 0)
@@ -760,7 +757,7 @@
       .to("#b-page", { opacity: 1, duration: 0.35 }, 4.35)
       .set(pointer, { visibility: "visible" }, 4.4)
       .to(pointer, { x: () => spot("#b-dev", 0.45, 0.5).x, y: () => spot("#b-dev", 0.45, 0.5).y, duration: 0.85 }, 4.4)
-      .call(() => $("#b-dev").classList.toggle("on", tl.time() >= 5.3), null, 5.33)
+      .call(() => $("#b-dev").classList.add("on"), null, 5.33)
       .to("#b-row", { opacity: 1, y: 0, duration: 0.5, ease: "back.out(2)" }, 5.5)
       .to(steps[1], { "--done": 1, duration: 3, ease: "none" }, 2.9)
       .addLabel("three", 6.2)
@@ -777,7 +774,6 @@
     click(6.95);
     click(9.42);
     tl.time(0.01);
-    step(0)();
 
     ScrollTrigger.create({ trigger: bench, start: "top 62%", once: true, onEnter: () => tl.play(0) });
     steps.forEach((node, i) =>
