@@ -159,6 +159,7 @@ extension/        the extension itself (this is the folder you load in Chrome)
   hook.js         runs inside the Meet page: gives Meet the captured tab when it asks for a screen
   popup/          the menu
   welcome/        the guide that opens after installing
+  shared.css      the look the menu and the guide share
   icons/  fonts/
 tests/            automated tests for the extension and the website, and the fake Meet page they run against
 scripts/          icon, screenshot and website picture generators

@@ -1,0 +1,170 @@
+/* What the menu and the guide have in common. Both pages load this first, then their own file. */
+
+@font-face {
+  font-family: "Clean View Bricolage";
+  src: url("fonts/bricolage-grotesque.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: block;
+}
+
+/* Black, white and greys only, like the control bar: whatever is switched on
+   turns white. The one colour is kept for focus rings and things that need
+   attention. */
+:root {
+  --bg: #0a0a0b;
+  --raised: #151517;
+  --raised-hover: #1d1d20;
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #f5f5f6;
+  --muted: #8d8d94;
+  --ink: #0a0a0b;
+  --accent: #7c9cff;
+  --meet: #202124;
+  --ease: cubic-bezier(0.3, 0.7, 0.2, 1);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  background: var(--bg);
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+  font-family: "Clean View Bricolage", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+kbd {
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+
+.primary {
+  all: unset;
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  background: var(--text);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.primary:hover {
+  background: #fff;
+}
+
+.primary:active {
+  transform: scale(0.98);
+}
+
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---- the small picture: Meet's furniture fades, the screen grows -------------- */
+
+.demo-screen {
+  position: absolute;
+  inset: 26px 78px 34px 14px;
+  border-radius: 6px;
+  background: #f5f5f6;
+  animation: demo-screen 6s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+}
+
+.demo-top,
+.demo-tile,
+.demo-controls {
+  position: absolute;
+  animation: demo-chrome 6s ease-in-out infinite;
+}
+
+.demo-top {
+  top: 11px;
+  left: 14px;
+  width: 64px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.demo-tile {
+  top: 26px;
+  right: 14px;
+  width: 54px;
+  height: 34px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.demo-controls {
+  left: 0;
+  right: 0;
+  bottom: 11px;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.demo-controls i {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.demo-controls .hang-up {
+  width: 20px;
+  border-radius: 6px;
+  background: #e5484d;
+}
+
+@keyframes demo-screen {
+  0%, 18% { inset: 26px 78px 34px 14px; border-radius: 6px; }
+  34%, 80% { inset: 0 0 0 0; border-radius: 0; }
+  96%, 100% { inset: 26px 78px 34px 14px; border-radius: 6px; }
+}
+
+@keyframes demo-chrome {
+  0%, 16% { opacity: 1; }
+  28%, 84% { opacity: 0; }
+  96%, 100% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-top,
+  .demo-tile,
+  .demo-controls {
+    animation: none;
+    opacity: 0;
+  }
+  .demo-screen {
+    animation: none;
+    inset: 0;
+    border-radius: 0;
+  }
+  .primary {
+    transition: none;
+  }
+}
