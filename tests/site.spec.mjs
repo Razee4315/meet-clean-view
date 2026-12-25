@@ -178,3 +178,16 @@ test.describe("in motion", () => {
     await expect(page.locator("#c-screen .still")).toBeVisible();
   });
 });
+
+test("every page gets by with the small font file", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const fonts = new Set();
+  page.on("request", (request) => request.url().endsWith(".woff2") && fonts.add(path.basename(request.url())));
+  for (const name of [...PAGES, "404.html"]) {
+    fonts.clear();
+    await page.goto(HOME + name);
+    // Hidden words count too. One character outside the small file makes every visitor fetch the whole font as well.
+    await page.evaluate(() => document.fonts.load("16px Bricolage", document.body.textContent));
+    expect([...fonts], name || "the front page").toEqual(["bricolage.woff2"]);
+  }
+});
