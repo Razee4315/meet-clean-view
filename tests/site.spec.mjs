@@ -35,6 +35,19 @@ test.beforeEach(async ({ page }) => {
 });
 test.afterEach(() => expect(problems).toEqual([]));
 
+// What makes the page wider than the window: nothing, or the parts that do (a failed test then names them).
+const tooWide = (page) =>
+  page.evaluate(() => {
+    const by = document.documentElement.scrollWidth - innerWidth;
+    if (by <= 0) return [];
+    const parts = [...document.querySelectorAll("body *")].filter((node) => {
+      if (node.getBoundingClientRect().right <= innerWidth + 1) return false;
+      for (let up = node.parentElement; up && up !== document.body; up = up.parentElement) if (getComputedStyle(up).overflowX !== "visible") return false;
+      return true;
+    });
+    return [`${by}px too wide at ${innerWidth}`, ...parts.map((node) => `${node.tagName}#${node.id}.${node.getAttribute("class")} up to ${Math.round(node.getBoundingClientRect().right)}`)];
+  });
+
 test.describe("what search engines read", () => {
   for (const name of PAGES) {
     test(name || "the front page", async ({ page }) => {
@@ -74,7 +87,8 @@ test.describe("what search engines read", () => {
         if (part) expect(await readFile(file, "utf8"), link).toContain(`id="${part}"`);
       }
       await page.setViewportSize({ width: 360, height: 740 }); // and it fits a small phone
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      // Chrome takes a moment to lay the page out for the new width. What stays too wide still fails.
+      await expect.poll(() => tooWide(page)).toEqual([]);
       expect(await readFile(path.join(SITE, "sitemap.xml"), "utf8")).toContain(`<loc>${LIVE + name}</loc>`);
     });
   }
