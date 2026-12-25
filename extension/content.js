@@ -88,17 +88,14 @@
     .frame.leaving { animation: lift 0.16s ease-in both; }
     .frame.leaving * { pointer-events: none !important; }
 
+    /* .corner: a square with a quarter circle taken out, which rounds a corner of the chat's space. */
     .cover, .curtain, .corner { position: absolute; }
     .cover, .curtain, .stage { background: #000; pointer-events: auto; }
     /* Each piece is its own layer, exactly as large as it looks. */
     .curtain, .corner { will-change: transform; }
-    .curtain[hidden], .corner[hidden] { display: none; }
 
     /* Black under the stage. It changes size at once, while the stage glides. */
     .cover { inset: 0; }
-
-    /* A square with a quarter circle taken out: rounds a corner of the chat's space. */
-    .corner { pointer-events: none; }
 
     /* The part of the window that shows the shared screen. */
     .stage {
@@ -127,7 +124,6 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
-      background: #000;
       transform-origin: 0 0;
       animation: part 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both;
     }
@@ -199,7 +195,6 @@
       box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.3);
       font-size: calc(var(--size) * 0.4);
       font-weight: 600;
-      color: var(--text);
       animation: pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
     }
     .person video, .person img {
@@ -224,7 +219,6 @@
       border-radius: 999px;
       background: var(--glass);
       backdrop-filter: blur(22px) saturate(1.4);
-      font-size: 14px;
       font-weight: 600;
       white-space: nowrap;
       overflow: hidden;
@@ -282,7 +276,6 @@
     .btn:active { transform: scale(0.93); }
     .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .btn[aria-pressed="true"] { background: #fff; color: var(--ink); }
-    .btn[aria-pressed="true"]:hover { background: #fff; color: var(--ink); }
 
     .btn.back {
       display: flex;
@@ -512,7 +505,7 @@
     btn.querySelector(".pic").replaceChildren(icon(iconName));
     btn.querySelector(".tip-label").textContent = label;
     btn.setAttribute("aria-label", label);
-    if (pressed !== undefined) btn.setAttribute("aria-pressed", String(pressed));
+    btn.setAttribute("aria-pressed", String(pressed));
   }
 
   function toast(text, ms = 2200) {
@@ -520,7 +513,7 @@
     ui.toast.textContent = text;
     ui.toast.classList.add("show");
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => ui && ui.toast.classList.remove("show"), ms);
+    toastTimer = setTimeout(() => ui.toast.classList.remove("show"), ms);
   }
 
   function tellBackground(message) {
@@ -554,7 +547,7 @@
 
   function liveTrack(video) {
     const stream = streamFor(video);
-    return stream ? stream.getVideoTracks().find((t) => t.readyState === "live") || null : null;
+    return stream ? stream.getVideoTracks().find((t) => t.readyState === "live") : null;
   }
 
   // Bigger on the page wins. A local screen capture gets a boost, a frozen
@@ -565,17 +558,14 @@
     const track = liveTrack(video);
     if (track) {
       if (track.muted) points *= 0.01;
-      try {
-        if (track.getSettings().displaySurface) points *= 4;
-      } catch {}
+      if (track.getSettings().displaySurface) points *= 4;
     }
     return points;
   }
 
   function candidates() {
-    const mine = ui ? ui.video : null;
     return [...document.querySelectorAll("video")]
-      .filter((v) => v !== mine && v.videoWidth > 0 && liveTrack(v))
+      .filter((v) => v.videoWidth > 0 && liveTrack(v))
       .map((v) => ({ v, points: score(v) }))
       .sort((a, b) => b.points - a.points)
       .map((entry) => entry.v);
@@ -603,7 +593,7 @@
     return box.width >= 24 && box.height >= 24;
   }
 
-  const pictureOf = (img) => img.currentSrc || img.src || "";
+  const pictureOf = (img) => img.currentSrc || img.src;
 
   // Google serves profile pictures from here, in Meet's tiles as anywhere else.
   function isProfilePicture(src) {
@@ -670,7 +660,7 @@
 
     // Cameras that are off: the person's picture. Largest copy first, so the sharpest one is used.
     const panel = findSidePanel();
-    const inChat = (node) => !!(panel && panel.node && panel.node.contains(node));
+    const inChat = (node) => !!(panel && panel.node.contains(node));
     const pictures = [...document.querySelectorAll("img")]
       .filter((img) => pictureOf(img) && img.naturalWidth >= 16 && !inChat(img) && (img.closest(TILE_MARK) || isProfilePicture(pictureOf(img))))
       .sort((a, b) => b.naturalWidth - a.naturalWidth);
@@ -686,7 +676,7 @@
       if (tile && [...tile.querySelectorAll("video")].some((v) => (sure && v === source) || (v !== source && showsPicture(v)))) continue;
       seen.add(key);
       if (tile) used.add(tile);
-      people.push({ key: "p:" + key, image: src, name: tileName(tile) || (img.alt || "").trim().slice(0, 40) });
+      people.push({ key: "p:" + key, image: src, name: tileName(tile) || img.alt.trim().slice(0, 40) });
     }
 
     // Marked tiles with a name and nothing else.
@@ -742,7 +732,6 @@
   // Bring the bubbles in line with who is there now. A bubble keeps its place
   // once made, so the row does not shuffle while people come and go.
   function showPeople(list) {
-    if (!ui) return;
     const people = settings.people ? findPeople(list) : [];
     const shown = people.length > MAX_PEOPLE ? people.slice(0, MAX_PEOPLE - 1) : people;
     const keep = new Set(shown.map((p) => p.key));
@@ -770,7 +759,6 @@
           bubble.video = el("video");
           bubble.video.muted = true;
           bubble.video.autoplay = true;
-          bubble.video.playsInline = true;
           bubble.node.replaceChildren(bubble.video);
         }
         const stream = streamFor(person.video);
@@ -822,7 +810,6 @@
 
   // Runs twice a second: follow the shared screen when Meet swaps, adds or ends it.
   function tick() {
-    if (!ui) return;
     const list = candidates();
     ui.next.hidden = list.length < 2;
 
@@ -935,18 +922,22 @@
     return { top: vh - CALL_BAR_FALLBACK };
   }
 
-  // Meet's own button that opens the chat. In English it is found by its
-  // label; in other languages by its icon, which Meet writes as a word, in the
-  // row of buttons along the bottom.
-  function findChatButton() {
-    const labelled = document.querySelector('button[aria-label="Chat with everyone"], button[aria-label="Chat"]');
+  // One of Meet's own buttons. In English it is found by its label; in other
+  // languages by its icon, which Meet writes as a word, in the row of buttons
+  // along the bottom.
+  function findButton(labels, word) {
+    const labelled = document.querySelector(labels);
     if (labelled) return labelled;
     const low = window.innerHeight * 0.6;
     const mark = [...document.querySelectorAll("button i, button span")].find(
-      (n) => n.childElementCount === 0 && /^chat(_bubble)?(_outline)?$/.test(n.textContent.trim()) && n.getBoundingClientRect().top > low
+      (n) => n.childElementCount === 0 && word.test(n.textContent.trim()) && n.getBoundingClientRect().top > low
     );
     return mark ? mark.closest("button") : null;
   }
+
+  // The one that opens the chat, and the one that starts sharing.
+  const findChatButton = () => findButton('button[aria-label="Chat with everyone"], button[aria-label="Chat"]', /^chat(_bubble)?(_outline)?$/);
+  const findShareButton = () => findButton('button[aria-label="Share screen"], button[aria-label="Present now"]', /^(computer_arrow_up|present_to_all|screen_share)$/);
 
   // Open Meet's chat. The button is a switch, so it is left alone when it says
   // the chat is already open.
@@ -1075,7 +1066,6 @@
   }
 
   function showFullscreenState() {
-    if (!ui) return;
     const on = fullscreenQuery.matches;
     relabel(ui.fullscreen, on ? "shrink" : "expand", on ? "Leave full screen" : "Full screen", on);
   }
@@ -1179,8 +1169,7 @@
   function onWheel(e) {
     if (!ui || !e.ctrlKey || !ui.video.srcObject || e.target.closest(".dock")) return;
     e.preventDefault();
-    const pixels = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
-    zoomTo(zoom.k * Math.exp(-Math.max(-60, Math.min(60, pixels)) * 0.01), { x: e.clientX, y: e.clientY });
+    zoomTo(zoom.k * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.01), { x: e.clientX, y: e.clientY });
   }
 
   function onHold(e) {
@@ -1207,7 +1196,7 @@
   // Somebody watching does not touch the mouse, and the display would go dark. Chrome takes the
   // lock away whenever the tab is hidden, so it is asked for again when the tab comes back.
   async function keepAwake() {
-    if (!ui || awakeLock || document.visibilityState !== "visible" || !navigator.wakeLock) return;
+    if (!ui || awakeLock || document.visibilityState !== "visible") return;
     try {
       const lock = await navigator.wakeLock.request("screen");
       if (!ui || awakeLock) return void lock.release();
@@ -1265,7 +1254,6 @@
   // The controls always fade once the mouse is still, even if it stopped on top
   // of them. A button being used from the keyboard keeps them up...
   function rest() {
-    if (!ui) return;
     // ...and they stay while there is nothing to watch, so the way back is in sight.
     if (ui.root.querySelector(":focus-visible") || ui.stage.classList.contains("waiting")) {
       idleTimer = setTimeout(rest, 800);
@@ -1280,11 +1268,11 @@
     if (anchor && Math.hypot(e.screenX - anchor.x, e.screenY - anchor.y) < MOVE_PX) return;
     anchor = { x: e.screenX, y: e.screenY };
     if (ui.root.activeElement) ui.root.activeElement.blur(); // the mouse has taken over from the keyboard
-    wake(e.target.closest && e.target.closest(".dock") ? DOCK_IDLE_MS : IDLE_MS);
+    wake(e.target.closest(".dock") ? DOCK_IDLE_MS : IDLE_MS);
   }
 
   function isTyping(e) {
-    const target = e.composedPath ? e.composedPath()[0] : e.target;
+    const target = e.composedPath()[0];
     return !!(target && target.nodeType === 1 && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
   }
 
@@ -1380,15 +1368,12 @@
   }
 
   function onFullscreenChange() {
-    if (!ui) return;
     // Keep the setting in step when the user presses F11 themselves.
     if (settings.fullscreen !== fullscreenQuery.matches) {
       settings.fullscreen = fullscreenQuery.matches;
       save(["fullscreen"]);
     }
     showFullscreenState();
-    lastLayout = "";
-    layout();
     wake();
   }
 
@@ -1424,7 +1409,6 @@
     view.append(video);
     video.muted = true; // Meet keeps playing the sound; this copy is picture only.
     video.autoplay = true;
-    video.playsInline = true;
 
     const empty = el("div", "empty");
     empty.append(
@@ -1494,7 +1478,7 @@
     video.addEventListener("leavepictureinpicture", () => relabel(pip, "pip", "Pop out", false));
 
     return {
-      host, root, frame, cover, curtains, corners, stage, view, video, toast: toastBox, dock, chat, controls, people, zoom: zoomer, fit, next, pip, fullscreen,
+      host, root, frame, cover, curtains, corners, stage, view, video, toast: toastBox, dock, chat, controls, people, zoom: zoomer, fit, next, fullscreen,
       faces, more, persons: new Map(), peopleCount: 0, seat: "", // the bubbles for the other people in the call
       chatShown: false, // Meet's chat is on screen right now
       panelOpen: null, // Meet's side panel was open at the last look (null: not looked yet)
@@ -1536,9 +1520,7 @@
     // The first few times, say how to get the controls and the way back.
     if (introShown < INTRO_TIMES) {
       introShown++;
-      try {
-        chrome.storage.local.set({ introShown }).catch(() => {});
-      } catch {}
+      chrome.storage.local.set({ introShown }).catch(() => {});
       toast("Move the mouse for controls. Esc goes back to Meet.", INTRO_MS);
     }
 
@@ -1548,7 +1530,7 @@
 
   function disable() {
     if (!ui) return;
-    const { host, root, frame, stage, video, persons, focusBefore } = ui;
+    const { host, root, frame, video, persons, focusBefore } = ui;
     const focused = document.activeElement;
     ui = null;
     source = null;
@@ -1573,7 +1555,6 @@
     if (focusBefore && focusBefore.isConnected && (!focused || focused === document.body || focused === host)) focusBefore.focus({ preventScroll: true });
 
     frame.classList.add("leaving");
-    stage.classList.add("leaving");
     setTimeout(() => {
       video.srcObject = null;
       for (const bubble of persons.values()) if (bubble.video) bubble.video.srcObject = null;
@@ -1593,7 +1574,6 @@
       chatOpen: !!findSidePanel(),
       chatShown: !!(ui && ui.chatShown),
       peopleCount: ui ? ui.peopleCount : 0,
-      fullscreen: fullscreenQuery.matches,
       awake: !!awakeLock,
       inCall: /^\/[a-z]{3,}-[a-z]{3,}-[a-z]{3,}/.test(location.pathname),
     };
@@ -1635,25 +1615,10 @@
     else if (what === "ended") note("");
   }
 
-  // Meet's own button that starts sharing. In English it is found by its label; in other languages by
-  // its icon, which Meet writes as a word, in the row of buttons along the bottom.
-  function findShareButton() {
-    const labelled = document.querySelector('button[aria-label="Share screen"], button[aria-label="Present now"]');
-    if (labelled) return labelled;
-    const low = window.innerHeight * 0.6;
-    const mark = [...document.querySelectorAll("button i, button span")].find(
-      (n) => n.childElementCount === 0 && /^(computer_arrow_up|present_to_all|screen_share)$/.test(n.textContent.trim()) && n.getBoundingClientRect().top > low
-    );
-    return mark ? mark.closest("button") : null;
-  }
-
   // Hand the captured tab to the Meet page and wait until it holds it.
   function receiveShare(id) {
     return new Promise((resolve) => {
-      let done = false;
       const finish = (result) => {
-        if (done) return;
-        done = true;
         clearTimeout(timer);
         document.removeEventListener(EVENT_STATE, hear);
         resolve(result);
@@ -1680,7 +1645,6 @@
   // ---- messages from the popup and the background worker ---------------------
 
   function onMessage(msg, _sender, reply) {
-    if (!msg) return;
     switch (msg.type) {
       case "hook?":
         reply({ hook: hookIsLoaded() });
@@ -1747,14 +1711,12 @@
   })();
 
   // The display font ships with the extension; the system font is the fallback.
-  try {
-    const face = new FontFace(
-      "Clean View Bricolage",
-      `url("${chrome.runtime.getURL("fonts/bricolage-grotesque.woff2")}") format("woff2")`,
-      { weight: "200 800" }
-    );
-    face.load().then((loaded) => document.fonts.add(loaded), () => {});
-  } catch {}
+  const face = new FontFace(
+    "Clean View Bricolage",
+    `url("${chrome.runtime.getURL("fonts/bricolage-grotesque.woff2")}") format("woff2")`,
+    { weight: "200 800" }
+  );
+  face.load().then((loaded) => document.fonts.add(loaded), () => {});
 
   // A newer copy of this file is here: step aside.
   let replaced = false;

@@ -128,7 +128,7 @@ Things to know about this way of sharing:
 - **The display stays on.** While clean view is on and its tab is in front, the display does not go dark, so you can watch without touching the mouse.
 - **Sharpness.** Meet sends a sharper picture to large tiles than to small ones. For the best picture, keep the shared screen as the main tile in Meet (pin it) before turning clean view on.
 - **Nothing in Meet is changed.** Clean view is a black cover laid over the page, around the parts you keep. The one thing it does in Meet is open the chat for you when chat is switched on. The cursor stays out of the chat until you click in it, so the keys above keep working. Other people in the call see no difference.
-- **Privacy.** The extension only runs on `meet.google.com`. It sends nothing anywhere. It stores only your menu choices, on your own computer.
+- **Privacy.** The extension only runs on `meet.google.com`. It sends nothing anywhere. It stores only your menu choices and how many times it has shown the first-use tip, on your own computer.
 
 <br />
 
@@ -159,6 +159,7 @@ extension/        the extension itself (this is the folder you load in Chrome)
   hook.js         runs inside the Meet page: gives Meet the captured tab when it asks for a screen
   popup/          the menu
   welcome/        the guide that opens after installing
+  shared.css      the look the menu and the guide share
   icons/  fonts/
 tests/            automated tests for the extension and the website, and the fake Meet page they run against
 scripts/          icon, screenshot and website picture generators

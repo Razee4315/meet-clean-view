@@ -205,46 +205,15 @@
             g.textAlign = "center";
             g.textBaseline = "middle";
             g.fillText("Z", width / 2, height / 2 + height * 0.015);
-            g.textAlign = "start";
-            g.textBaseline = "alphabetic";
             g.fillStyle = "rgba(255,255,255,0.02)";
             g.fillRect(frame % 40, height - 2, 2, 2);
             return;
           }
-          if (kind === "slide") {
-            const sky = g.createLinearGradient(0, 0, 0, height);
-            sky.addColorStop(0, "#23395b");
-            sky.addColorStop(0.62, "#d98e73");
-            sky.addColorStop(1, "#f6d8a8");
-            g.fillStyle = sky;
-            g.fillRect(0, 0, width, height);
-            g.fillStyle = "#fbe7b5";
-            g.beginPath();
-            g.arc(width * 0.72, height * 0.56, 86, 0, Math.PI * 2);
-            g.fill();
-            g.fillStyle = "#1b2238";
-            g.beginPath();
-            g.moveTo(0, height);
-            g.lineTo(0, height * 0.78);
-            g.lineTo(width * 0.22, height * 0.6);
-            g.lineTo(width * 0.4, height * 0.76);
-            g.lineTo(width * 0.58, height * 0.64);
-            g.lineTo(width * 0.8, height * 0.8);
-            g.lineTo(width, height * 0.7);
-            g.lineTo(width, height);
-            g.fill();
-            g.fillStyle = "#fff6e0";
-            g.font = "700 76px sans-serif";
-            g.fillText("Trip plan: day one", 84, 170);
-            g.font = "34px sans-serif";
-            g.fillText("Leave at sunrise, reach the ridge by noon", 88, 232);
-          } else {
-            g.fillStyle = kind === "ghost" ? "#333333" : "#7a1f3d";
-            g.fillRect(0, 0, width, height);
-            g.fillStyle = "#fff";
-            g.font = "bold 84px sans-serif";
-            g.fillText(kind.toUpperCase(), 70, height / 2);
-          }
+          g.fillStyle = kind === "ghost" ? "#333333" : "#7a1f3d";
+          g.fillRect(0, 0, width, height);
+          g.fillStyle = "#fff";
+          g.font = "bold 84px sans-serif";
+          g.fillText(kind.toUpperCase(), 70, height / 2);
           // A moving dot keeps frames flowing.
           g.fillStyle = "rgba(255,255,255,0.9)";
           g.fillRect(20 + (frame % 40), height - 30, 10, 10);
@@ -320,7 +289,6 @@
         openChat: () => toggleChat(true),
         closeChat: () => toggleChat(false),
         say,
-        present,
       };
 
       if (want.has("share")) window.fake.startShare(want.get("share") || "share");
@@ -346,9 +314,7 @@
         g.fillText(letter, 48, 51);
         return c.toDataURL();
       }
-      window.fake.away = (there = true) => {
-        if ($("away")) $("away").remove();
-        if (!there) return;
+      if (want.has("away")) {
         const tile = document.createElement("div");
         tile.className = "tile" + (want.has("tucked") ? " tucked" : "");
         tile.id = "away";
@@ -361,7 +327,7 @@
         name.textContent = "Omar";
         tile.append(picture, name);
         document.querySelector(".grid").append(tile);
-      };
+      }
       // Zoe leaves the call: her tile goes, as it would in Meet.
       window.fake.alone = () => {
         stop("cam");
@@ -378,7 +344,6 @@
           $("messages").append(face);
         }
       }
-      if (want.has("away")) window.fake.away();
     </script>
   </body>
 </html>

@@ -13,7 +13,7 @@ const isMeet = (url) => typeof url === "string" && url.startsWith(MEET);
 
 function show(viewId) {
   $(viewId).hidden = false;
-  document.body.classList.add("ready");
+  document.body.classList.add("ready"); // the tests wait for this
 }
 
 // ---- 1. switches on a Meet tab ---------------------------------------------------
@@ -117,8 +117,7 @@ function place(node, box) {
 async function controls(tab) {
   const refresh = () => askPage(tab.id, { type: "get" }).then(render);
   for (const [id, key] of Object.entries(SWITCHES)) {
-    $(id).addEventListener("click", async (e) => {
-      e.preventDefault();
+    $(id).addEventListener("click", async () => {
       const turnOn = $(id).getAttribute("aria-checked") !== "true";
       $(id).setAttribute("aria-checked", String(turnOn)); // answer the click at once
       render(await askPage(tab.id, { type: "set", patch: { [key]: turnOn } }));
@@ -148,19 +147,17 @@ async function shortcutKeys() {
   $("shortcut").replaceChildren(...keys.map((key) => Object.assign(document.createElement("kbd"), { textContent: key })), " turns it on and off");
 }
 
-// The guide: the page that opens once, right after installing. And Chrome's page for shortcut keys.
+// Buttons that open a page: Chrome's page for shortcut keys, the guide (it also opens once, right
+// after installing), and Google Meet.
 function links() {
-  for (const link of document.querySelectorAll(".shortcuts")) {
-    link.addEventListener("click", () => {
-      chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
-      window.close();
-    });
-  }
-  for (const link of document.querySelectorAll(".guide")) {
-    link.addEventListener("click", () => {
-      chrome.tabs.create({ url: chrome.runtime.getURL("welcome/welcome.html") });
-      window.close();
-    });
+  const pages = { ".shortcuts": "chrome://extensions/shortcuts", ".guide": chrome.runtime.getURL("welcome/welcome.html"), "#open-meet": MEET };
+  for (const [selector, url] of Object.entries(pages)) {
+    for (const link of document.querySelectorAll(selector)) {
+      link.addEventListener("click", () => {
+        chrome.tabs.create({ url });
+        window.close();
+      });
+    }
   }
 }
 
@@ -209,16 +206,6 @@ function share(tab, meetTab) {
   });
 }
 
-// ---- 3. help ---------------------------------------------------------------------
-
-function help() {
-  show("view-help");
-  $("open-meet").addEventListener("click", () => {
-    chrome.tabs.create({ url: MEET });
-    window.close();
-  });
-}
-
 // ---- start ------------------------------------------------------------------------
 
 async function start() {
@@ -241,7 +228,7 @@ async function start() {
   } catch {}
   if (tab && calls.length) return share(tab, calls[0]);
 
-  help();
+  show("view-help");
 }
 
 start();

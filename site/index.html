@@ -94,8 +94,6 @@
       <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13l10.5-6.5z" /></symbol>
       <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="2.6" d="M8.5 6v12M15.5 6v12" /></symbol>
       <symbol id="i-puzzle" viewBox="0 0 24 24"><path d="M10 5.5a2 2 0 1 1 4 0V7h3a1 1 0 0 1 1 1v3h1.5a2 2 0 1 1 0 4H18v3a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-3.5H4.5a2 2 0 1 1 0-4H6V8a1 1 0 0 1 1-1h3z" /></symbol>
-      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-.8 6 3.3 3.5H6.5L9.8 10z" /><path d="M12 13.5v6.5" /></symbol>
-      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
     </svg>
     <a class="skip" href="#choose">Skip to the features</a>
 
@@ -233,7 +231,6 @@
           <p class="peel-lead">Chrome keeps this bar on top, even in full screen.</p>
           <div class="band" id="band">
             <h2 class="band-title">No “Sharing this tab” bar.</h2>
-            <div class="band-strip" id="band-strip" aria-hidden="true"><svg><use href="#i-present" /></svg><span>Sharing this tab to meet.google.com</span><b>Stop sharing</b></div>
           </div>
           <canvas class="peel-canvas" id="peel-canvas" aria-hidden="true"></canvas>
           <p class="peel-foot">Share the tab from Clean View and it never shows up. <a class="link" href="remove-sharing-this-tab-bar/">How that works</a></p>
@@ -243,10 +240,8 @@
       <!-- Two people in one call. -->
       <section class="duo dark" id="others">
         <div class="wrap">
-          <div class="duo-head">
-            <h2 class="title" data-lines>Nothing changes for others.</h2>
-            <p class="lede" data-reveal>Only your own window changes, and nothing is sent anywhere.</p>
-          </div>
+          <h2 class="title" data-lines>Nothing changes for others.</h2>
+          <p class="lede" data-reveal>Only your own window changes, and nothing is sent anywhere.</p>
           <div class="pair" id="pair">
             <figure class="seat" id="yours"><div class="mini-call"></div><figcaption>Your window</figcaption></figure>
             <figure class="seat" id="theirs"><div class="mini-call"></div><figcaption>Zoe's window</figcaption></figure>
@@ -350,7 +345,7 @@
             <div class="c-screen" id="c-screen"><img class="still" src="assets/night.webp" width="1152" height="648" alt="" loading="lazy" /><canvas class="film" aria-hidden="true"></canvas></div>
             <div class="c-text">
               <p class="title">Only your screen.</p>
-              <a class="btn btn-paper" href="clean-view.zip" download>Download for Chrome</a>
+              <a class="btn" href="clean-view.zip" download>Download for Chrome</a>
             </div>
             <div class="drape left" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
             <div class="drape right" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>

@@ -1,54 +1,7 @@
-@font-face {
-  font-family: "Clean View Bricolage";
-  src: url("../fonts/bricolage-grotesque.woff2") format("woff2");
-  font-weight: 200 800;
-  font-display: block;
-}
-
-/* Black, white and greys only, like the control bar: whatever is switched on
-   turns white. The one colour is kept for focus rings and things that need
-   attention. */
-:root {
-  --bg: #0a0a0b;
-  --raised: #151517;
-  --raised-hover: #1d1d20;
-  --line: rgba(255, 255, 255, 0.09);
-  --text: #f5f5f6;
-  --muted: #8d8d94;
-  --ink: #0a0a0b;
-  --accent: #7c9cff;
-  --meet: #202124;
-  --ease: cubic-bezier(0.3, 0.7, 0.2, 1);
-  color-scheme: dark;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-[hidden] {
-  display: none !important;
-}
-
-html {
-  background: var(--bg);
-}
-
 body {
   width: 328px;
-  margin: 0;
-  background: var(--bg);
-  color: var(--text);
-  font-family: "Clean View Bricolage", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   font-size: 13px;
   line-height: 1.45;
-  -webkit-font-smoothing: antialiased;
-  /* Hidden until popup.js has picked which view to show. */
-  visibility: hidden;
-}
-
-body.ready {
-  visibility: visible;
 }
 
 main {
@@ -59,20 +12,14 @@ main {
 
 h1 {
   margin: 0;
-  font-size: 17px;
+  font-size: 21px;
   font-weight: 700;
   line-height: 1.2;
-  letter-spacing: -0.015em;
-}
-
-#view-share h1,
-#view-help h1 {
-  font-size: 21px;
   letter-spacing: -0.025em;
 }
 
 h2 {
-  margin: 16px 0 0;
+  margin: 13px 2px 0;
   font-size: 12px;
   font-weight: 600;
   color: var(--muted);
@@ -84,21 +31,14 @@ h2 {
 }
 
 kbd {
-  display: inline-grid;
-  place-items: center;
   min-width: 20px;
   height: 19px;
   padding: 0 5px;
-  border: 1px solid var(--line);
   border-radius: 5px;
-  background: var(--raised);
-  color: var(--text);
-  font: inherit;
   font-size: 11px;
-  font-weight: 600;
 }
 
-/* ---- view 1: the main switch, the picture, the four tiles ----------------- */
+/* ---- view 1: the main switch, the picture, the five tiles ----------------- */
 
 /* The main switch is the one white thing at the top: it is what to press. */
 .master {
@@ -163,7 +103,6 @@ kbd {
 /* The picture: a browser window, drawn small. popup.js moves the pieces. */
 .preview {
   position: relative;
-  display: block;
   height: 150px; /* 148 + the border */
   margin-top: 12px;
   overflow: hidden;
@@ -176,7 +115,6 @@ kbd {
 .preview i,
 .preview b {
   position: absolute;
-  display: block;
 }
 
 .pv-chrome {
@@ -390,10 +328,6 @@ kbd {
   color: var(--accent);
 }
 
-#view-controls h2 {
-  margin: 13px 2px 0;
-}
-
 .tiles {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -412,8 +346,6 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--raised);
-  color: var(--text);
-  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -481,15 +413,7 @@ kbd {
   stroke: none;
 }
 
-.master:focus-visible,
-.tile:focus-visible,
-.primary:focus-visible,
-.link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* ---- views 2 and 3: the little demos ------------------------------------- */
+/* ---- views 2 and 3: the little demos (their pieces are in shared.css) ------- */
 
 .demo {
   position: relative;
@@ -499,60 +423,6 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 12px;
   background: var(--meet);
-}
-
-.demo-screen {
-  position: absolute;
-  inset: 26px 78px 34px 14px;
-  border-radius: 6px;
-  background: #f5f5f6;
-  animation: demo-screen 6s cubic-bezier(0.6, 0, 0.2, 1) infinite;
-}
-
-.demo-top {
-  position: absolute;
-  top: 11px;
-  left: 14px;
-  width: 64px;
-  height: 5px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.2);
-  animation: demo-chrome 6s ease-in-out infinite;
-}
-
-.demo-tile {
-  position: absolute;
-  top: 26px;
-  right: 14px;
-  width: 54px;
-  height: 34px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.13);
-  animation: demo-chrome 6s ease-in-out infinite;
-}
-
-.demo-controls {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 11px;
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  animation: demo-chrome 6s ease-in-out infinite;
-}
-
-.demo-controls i {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.26);
-}
-
-.demo-controls .hang-up {
-  width: 20px;
-  border-radius: 6px;
-  background: #e5484d;
 }
 
 /* The share demo: Chrome's grey sharing bar sits on top, then goes. */
@@ -591,18 +461,6 @@ kbd {
   animation-name: demo-share-screen;
 }
 
-@keyframes demo-screen {
-  0%, 18% { inset: 26px 78px 34px 14px; border-radius: 6px; }
-  34%, 80% { inset: 0 0 0 0; border-radius: 0; }
-  96%, 100% { inset: 26px 78px 34px 14px; border-radius: 6px; }
-}
-
-@keyframes demo-chrome {
-  0%, 16% { opacity: 1; }
-  28%, 84% { opacity: 0; }
-  96%, 100% { opacity: 1; }
-}
-
 @keyframes demo-bar {
   0%, 22% { transform: translateY(0); }
   36%, 82% { transform: translateY(-100%); }
@@ -616,31 +474,6 @@ kbd {
 }
 
 /* ---- buttons, lists, footer ---------------------------------------------- */
-
-.primary {
-  all: unset;
-  box-sizing: border-box;
-  display: block;
-  width: 100%;
-  margin-top: 14px;
-  padding: 11px 16px;
-  border-radius: 12px;
-  background: var(--text);
-  color: var(--ink);
-  font-size: 13.5px;
-  font-weight: 700;
-  text-align: center;
-  cursor: pointer;
-  transition: background 0.15s ease, transform 0.12s ease;
-}
-
-.primary:hover {
-  background: #fff;
-}
-
-.primary:active {
-  transform: scale(0.98);
-}
 
 .primary:disabled {
   opacity: 0.6;
@@ -740,21 +573,15 @@ kbd {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .demo-top,
-  .demo-tile,
-  .demo-controls,
   .demo-bar {
     animation: none;
     opacity: 0;
   }
-  .demo-screen,
   #view-share .demo-screen {
     animation: none;
     inset: 0;
-    border-radius: 0;
   }
   .preview *,
-  .primary,
   .tile,
   .master,
   .switch,

@@ -64,10 +64,8 @@
 
   // Describe the picture the way Chrome describes a normally shared tab.
   function describeAsTab(track) {
-    try {
-      const settings = track.getSettings.bind(track);
-      track.getSettings = () => ({ cursor: "motion", displaySurface: "browser", logicalSurface: true, ...settings() });
-    } catch {}
+    const settings = track.getSettings.bind(track);
+    track.getSettings = () => ({ cursor: "motion", displaySurface: "browser", logicalSurface: true, ...settings() });
   }
 
   async function capture(id) {

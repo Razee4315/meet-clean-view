@@ -3,7 +3,6 @@
 //   on-*.png   dark screen on blue      (clean view is on, also the store icon)
 // Run with: npm run icons
 import { chromium } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -23,7 +22,6 @@ const art = {
     <rect x="20" y="33" width="88" height="62" rx="13" fill="#0d0f13"/>`,
 };
 
-await mkdir(outDir, { recursive: true });
 const browser = await chromium.launch();
 const page = await browser.newPage({ deviceScaleFactor: 1 });
 

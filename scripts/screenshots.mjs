@@ -2,13 +2,12 @@
 // Each one is a real screenshot of the extension running in Chromium against the
 // stand-in Meet page from tests/, given rounded corners and a soft shadow.
 // Run with: npm run shots
-import { copyFile, mkdir, writeFile } from "node:fs/promises";
+import { copyFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { launch, pressShortcut, meetTabId, otherTabId, openPopup, MEET_URL, OTHER_URL } from "../tests/helpers.mjs";
+import { launch, meetTabId, otherTabId, openPopup, MEET_URL, OTHER_URL } from "../tests/helpers.mjs";
 
 const out = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "docs", "readme");
-await mkdir(out, { recursive: true });
 
 const kit = await launch({ viewport: { width: 1280, height: 720 }, scale: 2 });
 const page = kit.page;

@@ -10,17 +10,6 @@ const source = path.join(root, "extension");
 const target = path.join(root, "site", "clean-view.zip");
 const FOLDER = "clean-view"; // the folder people get when they unzip
 
-const table = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-const crc32 = (bytes) => {
-  let c = 0xffffffff;
-  for (const byte of bytes) c = table[(c ^ byte) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-};
-
 async function walk(dir, prefix = "") {
   const files = [];
   for (const entry of (await readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -42,7 +31,7 @@ for (const name of await walk(source)) {
   const data = await readFile(path.join(source, name));
   const packed = zlib.deflateRawSync(data, { level: 9 });
   const nameBytes = Buffer.from(`${FOLDER}/${name}`, "utf8");
-  const sum = crc32(data);
+  const sum = zlib.crc32(data);
 
   const local = Buffer.alloc(30);
   local.writeUInt32LE(0x04034b50, 0);
