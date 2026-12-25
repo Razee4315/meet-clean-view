@@ -6,14 +6,6 @@
 // keep (the chat panel, the call buttons) are simply left uncovered, so they
 // are the real thing and work as usual.
 (() => {
-  // Loading this file twice (for example after the extension updates) replaces
-  // the old copy instead of stacking a second one on top.
-  if (window.__meetCleanView && window.__meetCleanView.destroy) {
-    try {
-      window.__meetCleanView.destroy();
-    } catch {}
-  }
-
   const HOST_ID = "meet-clean-view";
   const NOTE_ID = "meet-clean-view-note";
   const SVG_NS = "http://www.w3.org/2000/svg";
@@ -36,6 +28,20 @@
   const EVENT_STATE = "clean-view:share-state";
   const EVENT_PING = "clean-view:ping";
   const EVENT_PONG = "clean-view:pong";
+  const EVENT_REPLACE = "clean-view:replace"; // a newer copy of this file has arrived
+
+  // Loading this file twice (for example after the extension updates) replaces
+  // the old copy instead of stacking a second one on top. An updated extension
+  // cannot see the old copy's variables, only the page, so it is told through
+  // the page. If clean view was on, the new copy takes over with it on.
+  const oldHost = document.getElementById(HOST_ID);
+  const wasOn = !!(oldHost && oldHost.shadowRoot && !oldHost.shadowRoot.querySelector(".leaving"));
+  document.dispatchEvent(new Event(EVENT_REPLACE)); // listeners run before this returns
+  // Versions up to 3.3.0 don't listen for that. Their own "Back to Meet" button stops them.
+  if (wasOn && !oldHost.shadowRoot.querySelector(".leaving")) {
+    const back = oldHost.shadowRoot.querySelector('[data-action="exit"]');
+    if (back) back.click();
+  }
 
   const DEFAULTS = {
     chat: true, // keep Meet's chat panel on screen when it is open
@@ -76,6 +82,7 @@
       position: absolute;
       inset: 0;
       pointer-events: none;
+      forced-color-adjust: none; /* a dark room stays dark in Windows' contrast themes, and what is on stays marked */
       animation: dim 0.16s ease-out both;
     }
     .frame.leaving { animation: lift 0.16s ease-in both; }
@@ -101,7 +108,7 @@
       cursor: none;
       user-select: none;
       container-type: inline-size;
-      transition: right 0.22s ease, bottom 0.22s ease;
+      transition: left 0.22s ease, right 0.22s ease, bottom 0.22s ease;
     }
     .stage.awake { cursor: default; }
 
@@ -237,7 +244,11 @@
       left: 50%;
       bottom: 24px;
       display: flex;
+      flex-wrap: wrap; /* a very narrow space gives it two rows, never a cut-off button */
       align-items: center;
+      justify-content: center;
+      width: max-content;
+      max-width: calc(100% - 8px);
       gap: 6px;
       padding: 8px;
       border: 1px solid rgba(255, 255, 255, 0.2);
@@ -338,13 +349,15 @@
       .btn.back { width: 48px; padding: 0; justify-content: center; }
       .back-text { display: none; }
     }
-    @container (max-width: 470px) {
-      .btn.zoom { display: none; }
+    @container (max-width: 540px) {
       .dock { gap: 3px; padding: 6px; }
       .btn { width: 40px; height: 40px; border-radius: 14px; }
       .btn.back { width: 40px; }
       .sep { margin: 0; }
       svg { width: 21px; height: 21px; }
+    }
+    @container (max-width: 420px) {
+      .btn.zoom, .sep { display: none; }
     }
 
     @keyframes dim { from { opacity: 0; } }
@@ -416,6 +429,15 @@
   // Only while zoomed in; otherwise the arrow keys are left alone.
   const ARROWS = { arrowleft: [1, 0], arrowright: [-1, 0], arrowup: [0, 1], arrowdown: [0, -1] };
 
+  // Meet's pages that are not a call. Covering those would only hide the way into one.
+  const NOT_A_CALL = /^\/(landing|home|new)?\/?$/;
+  const CALL_GONE_MS = 3000; // the hang-up button has to be missing this long to say the call is over
+  const KEEP_KEYS_MS = 1500; // how long Meet may take to put the cursor in a chat that clean view opened
+  const FOCUSABLE = 'a[href], button, input, textarea, select, [tabindex], [contenteditable="true"], [contenteditable=""]';
+
+  // Meet's own keys for its chat, for when it has to be opened by hand.
+  const CHAT_KEYS = /^Mac/.test(navigator.platform) ? "Ctrl + \u2318 + C" : "Ctrl + Alt + C";
+
   const fullscreenQuery = window.matchMedia("(display-mode: fullscreen)");
 
   let settings = { ...DEFAULTS };
@@ -433,6 +455,8 @@
   let callBarSearched = 0;
   let zoom = { k: 1, x: 0, y: 0 }; // how far in, and how far the picture is moved, in pixels
   let hold = null; // the picture being dragged
+  let tabbing = 0; // the Tab key is moving the focus right now: 1 forwards, -1 backwards
+  let keepKeysUntil = 0; // until then, a chat field that takes the focus by itself gives it back
   let awakeLock = null; // keeps the display from going dark
   let introShown = INTRO_TIMES; // until the saved count has been read, assume the tip is not needed
   const captured = new WeakMap();
@@ -505,16 +529,9 @@
     } catch {}
   }
 
-  // Settings changed since this script started. A change can come in before the
-  // saved settings have been read; what the person just chose then wins.
-  const touched = new Set();
-
   function save(keys) {
     const changed = {};
-    for (const key of keys) {
-      touched.add(key);
-      changed[key] = settings[key];
-    }
+    for (const key of keys) changed[key] = settings[key];
     if (!keys.length) return;
     try {
       chrome.storage.local.set(changed).catch(() => {});
@@ -621,6 +638,12 @@
     const label = tile.querySelector(".notranslate, [data-self-name]");
     const picture = tile.querySelector("img[alt]");
     return ((label && label.textContent) || (picture && picture.alt) || "").trim().slice(0, 40);
+  }
+
+  // The first letter of a name, or the whole emoji if it starts with one.
+  function initialOf(name) {
+    const [first] = new Intl.Segmenter().segment(name);
+    return first.segment.toUpperCase();
   }
 
   function findPeople(list) {
@@ -763,8 +786,9 @@
           bubble.node.replaceChildren(bubble.image);
         }
         if (bubble.image.src !== person.image) bubble.image.src = person.image;
-      } else if (bubble.node.textContent !== person.name[0].toUpperCase()) {
-        bubble.node.textContent = person.name[0].toUpperCase(); // no picture: the first letter of the name
+      } else {
+        const initial = initialOf(person.name); // no picture
+        if (bubble.node.textContent !== initial) bubble.node.textContent = initial;
       }
     }
 
@@ -817,6 +841,12 @@
     if (want !== source || (want ? streamFor(want) : null) !== ui.video.srcObject) show(want);
     ui.stage.classList.toggle("waiting", !ui.video.srcObject);
     showPeople(list);
+
+    // Hung up, or the call was ended: there is nothing left to wait for, and Meet has something to say.
+    if (callIsOver()) {
+      disable();
+      note("The call is over, so clean view is off.", 6000);
+    }
   }
 
   // ---- finding the parts of Meet to keep on screen ---------------------------
@@ -824,12 +854,20 @@
   // Meet's class names change often and its labels are translated, so these
   // look for shapes instead: the chat is a tall, narrow box on the right that
   // holds a text field; the call buttons are a wide row along the bottom that
-  // holds the hang-up button.
+  // holds the hang-up button. In languages written from right to left (Arabic,
+  // Hebrew, Urdu...) Meet is mirrored, and the chat is on the left.
+
+  const mirrored = () => getComputedStyle(document.body || document.documentElement).direction === "rtl";
 
   function findSidePanel() {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
-    const widest = Math.min(620, vw * 0.5);
+    // Meet's panel keeps its width in a small window, where it is then more than half of it. It still
+    // has to be found there, to know that the chat is open and only the room is missing.
+    const PANEL = 440;
+    const widest = Math.min(Math.max(vw * 0.5, PANEL), 620, vw * 0.95);
+    const onLeft = mirrored();
+    const inner = Math.min(vw * 0.35, vw - PANEL); // the panel starts beyond this, seen from the other side
     const fields = document.querySelectorAll('textarea, [contenteditable="true"], [contenteditable=""], input[type="text"], input:not([type])');
     for (const field of fields) {
       const own = field.getBoundingClientRect();
@@ -844,30 +882,54 @@
           panelNode = node;
         }
       }
-      if (panel && panel.left >= vw * 0.35 && panel.right <= vw + 1) {
+      if (panel && (onLeft ? panel.right <= vw - inner && panel.left >= -1 : panel.left >= inner && panel.right <= vw + 1)) {
         const top = Math.max(0, Math.round(panel.top));
-        const left = Math.round(panel.left);
-        return { left, top, width: Math.min(vw, Math.round(panel.right)) - left, height: Math.min(vh, Math.round(panel.bottom)) - top, node: panelNode };
+        const left = Math.max(0, Math.round(panel.left));
+        return { left, top, width: Math.min(vw, Math.round(panel.right)) - left, height: Math.min(vh, Math.round(panel.bottom)) - top, node: panelNode, onLeft };
       }
     }
     return null;
   }
 
-  function findCallBar() {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    if ((!callBarMark || !callBarMark.isConnected) && Date.now() - callBarSearched > 2000) {
+  // Meet's hang-up button, known by its icon, which Meet writes as a word. Null while there is none.
+  function findHangUp() {
+    if (callBarMark && callBarMark.isConnected) return callBarMark;
+    callBarMark = null;
+    if (Date.now() - callBarSearched > 1000) {
       callBarSearched = Date.now();
       callBarMark =
         [...document.querySelectorAll("i, span")].find((n) => n.childElementCount === 0 && n.textContent.trim() === "call_end") ||
         document.querySelector('[aria-label="Leave call"]');
     }
-    if (callBarMark && callBarMark.isConnected) {
-      for (let node = callBarMark.parentElement; node && node !== document.body; node = node.parentElement) {
+    return callBarMark;
+  }
+
+  // The call is over once the hang-up button, seen earlier, has been gone for a
+  // while and nothing is playing any more. Where the button was never found,
+  // this never says so. Meet can also move the whole call into a small floating
+  // window, by itself when you look at another tab: that is not the end of it.
+  function callIsOver() {
+    const floating = window.documentPictureInPicture && window.documentPictureInPicture.window;
+    if (findHangUp() || floating || document.visibilityState !== "visible") {
+      if (callBarMark) ui.wasInCall = true;
+      ui.goneSince = 0;
+      return false;
+    }
+    if (!ui.wasInCall || ui.video.srcObject) return false;
+    if (!ui.goneSince) ui.goneSince = Date.now();
+    return Date.now() - ui.goneSince >= CALL_GONE_MS;
+  }
+
+  function findCallBar() {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const mark = findHangUp();
+    if (mark) {
+      for (let node = mark.parentElement; node && node !== document.body; node = node.parentElement) {
         const box = node.getBoundingClientRect();
-        if (box.width < vw * 0.8) continue;
-        if (box.height <= 200 && box.bottom >= vh - 4 && box.top > vh * 0.5) return { top: Math.floor(box.top) };
-        break;
+        if (box.height > 200) break;
+        // In a small window the buttons alone are nearly as wide as the row they sit in: keep looking for the row.
+        if (box.width >= vw * 0.8 && box.bottom >= vh - 4 && box.top > vh * 0.5) return { top: Math.floor(box.top) };
       }
     }
     return { top: vh - CALL_BAR_FALLBACK };
@@ -891,7 +953,12 @@
   function tryOpenChat() {
     const opener = findChatButton();
     if (!opener) return false;
-    if (opener.getAttribute("aria-pressed") !== "true") opener.click();
+    if (opener.getAttribute("aria-pressed") !== "true") {
+      // Meet puts the cursor in the chat it opens. Nobody has asked to type yet, and from
+      // there every key of clean view, Esc too, would land in the chat (see onFocusIn).
+      keepKeysUntil = Date.now() + KEEP_KEYS_MS;
+      opener.click();
+    }
     setTimeout(layout, 120); // show it as soon as Meet has drawn it
     return true;
   }
@@ -931,7 +998,9 @@
     const bar = settings.controls ? findCallBar() : null;
     const floor = bar ? bar.top : vh;
     let chat = settings.chat ? panel : null;
-    if (chat && chat.left < vw * 0.4) chat = null; // too narrow a window to give up the space
+    // What the chat takes from the window: everything from its inner side to the edge.
+    const taken = chat ? (chat.onLeft ? chat.left + chat.width : vw - chat.left) : 0;
+    if (taken > vw * 0.6) chat = null; // too narrow a window to give up the space
     if (chat) {
       chat.height = Math.min(chat.top + chat.height, floor) - chat.top;
       if (chat.height <= 40) chat = null;
@@ -942,13 +1011,18 @@
       showChatState();
     }
 
-    const right = chat ? vw - chat.left : 0;
+    ui.open = { chat, floor };
+    keepCursorOut();
+    const left = chat && chat.onLeft ? taken : 0;
+    const right = chat && !chat.onLeft ? taken : 0;
     const bottom = vh - floor;
-    const key = [vw, vh, right, bottom, chat ? [chat.top, chat.width, chat.height] : ""].join("|");
+    const key = [vw, vh, left, right, bottom, chat ? [chat.top, chat.width, chat.height] : ""].join("|");
     if (key === lastLayout) return;
     lastLayout = key;
+    keepCursorOut(true); // buttons too: the row they are in may just have gone
 
     for (const node of [ui.cover, ui.stage]) {
+      node.style.left = left + "px";
       node.style.right = right + "px";
       node.style.bottom = bottom + "px";
     }
@@ -961,9 +1035,11 @@
     }
     const chatRight = chat.left + chat.width;
     const chatBottom = chat.top + chat.height;
-    place(above, chat.left, 0, vw - chat.left, chat.top);
-    place(below, chat.left, chatBottom, vw - chat.left, floor - chatBottom);
-    place(beside, chatRight, chat.top, vw - chatRight, chat.height);
+    const from = chat.onLeft ? 0 : chat.left;
+    place(above, from, 0, taken, chat.top);
+    place(below, from, chatBottom, taken, floor - chatBottom);
+    if (chat.onLeft) place(beside, 0, chat.top, chat.left, chat.height);
+    else place(beside, chatRight, chat.top, vw - chatRight, chat.height);
 
     const r = Math.min(CORNER, chat.width / 2, chat.height / 2);
     const spots = [
@@ -973,8 +1049,8 @@
       [chatRight - r, chatBottom - r, "0 0"],
     ];
     ui.corners.forEach((node, i) => {
-      const [left, top, centre] = spots[i];
-      place(node, left, top, r, r);
+      const [x, y, centre] = spots[i];
+      place(node, x, y, r, r);
       node.style.background = `radial-gradient(circle at ${centre}, transparent ${r - 0.5}px, #000 ${r}px)`;
     });
   }
@@ -1015,7 +1091,7 @@
       if (key === "fullscreen" && ui) tellBackground({ type: "window", fullscreen: settings.fullscreen });
       if (key === "chat" && settings.chat && ui && !findSidePanel()) {
         const opening = tryOpenChat();
-        if (announce) toast(opening ? "Opening chat" : "Open the chat in Meet with Ctrl + Alt + C");
+        if (announce) toast(opening ? "Opening chat" : "Open the chat in Meet with " + CHAT_KEYS);
         announce = false;
       }
       if (announce && ui) {
@@ -1150,13 +1226,17 @@
 
   const ACTIONS = {
     exit: () => disable(),
-    fullscreen: () => change({ fullscreen: !fullscreenQuery.matches }),
+    fullscreen: () => {
+      const want = !fullscreenQuery.matches;
+      if (settings.fullscreen !== want) change({ fullscreen: want });
+      else tellBackground({ type: "window", fullscreen: want }); // chosen before, but the window did not follow
+    },
     fit: () => change({ fill: !settings.fill }, true),
     chat: () => {
       // Chat is switched on but not on screen: bring it up instead of switching it off.
       if (settings.chat && !ui.chatShown) {
         if (findSidePanel()) toast("Make the window wider to fit the chat");
-        else toast(tryOpenChat() ? "Opening chat" : "Open the chat in Meet with Ctrl + Alt + C");
+        else toast(tryOpenChat() ? "Opening chat" : "Open the chat in Meet with " + CHAT_KEYS);
         return;
       }
       change({ chat: !settings.chat }, true);
@@ -1208,10 +1288,78 @@
     return !!(target && target.nodeType === 1 && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
   }
 
+  // The letter of a key. A keyboard set to another alphabet (Urdu, Arabic, Russian...) sends its own
+  // letter, so there the place of the key on the keyboard counts.
+  function keyOf(e) {
+    const key = (e.key || "").toLowerCase();
+    if (key.length !== 1 || key.charCodeAt(0) < 128) return key;
+    const place = /^(?:Key([A-Z])|(?:Digit|Numpad)(\d))$/.exec(e.code || "");
+    return place ? (place[1] || place[2]).toLowerCase() : key;
+  }
+
+  // Esc in the chat is Meet's first (it may close a menu there). If Meet has no use for it, it takes
+  // the cursor out of the chat, so that the next Esc leaves clean view.
+  function escFromField(e) {
+    const field = e.composedPath()[0];
+    setTimeout(() => {
+      if (!ui || e.defaultPrevented || document.activeElement !== field) return;
+      field.blur();
+      toast("Press Esc again to go back to Meet");
+    }, 0);
+  }
+
+  // Can this part of Meet be seen: is it in the chat or the row of buttons that stay on screen?
+  function showsThrough(node) {
+    const box = node.getBoundingClientRect();
+    if (!box.width || !box.height) return false;
+    const x = box.left + box.width / 2;
+    const { chat, floor } = ui.open;
+    if (floor < window.innerHeight && box.top >= floor - 1 && box.top < window.innerHeight) return true;
+    return !!chat && x > chat.left && x < chat.left + chat.width && box.bottom > chat.top && box.top < chat.top + chat.height;
+  }
+
+  // Is the cursor somewhere it must not be? In a chat that clean view has only just opened (while the
+  // menu is open Chrome does not report the focus moving, so onFocusIn alone would miss it), or in a
+  // part of Meet that has gone out of sight: what is typed there, and Enter, would still reach the call.
+  function keepCursorOut(moved) {
+    const node = document.activeElement;
+    if (!node || node === document.body || node === ui.host) return;
+    const field = node.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName);
+    if ((field && Date.now() < keepKeysUntil) || ((field || moved) && !showsThrough(node))) node.blur();
+  }
+
+  // The Tab key goes through the whole page, also through Meet's buttons under the black, where a press
+  // of Enter could hang up without anyone seeing why. Send it on to the next thing that can be seen.
+  function onFocusIn(e) {
+    if (!ui || e.target === ui.host || !(e.target instanceof Element)) return;
+    const node = e.target;
+    if (!tabbing) {
+      if (Date.now() < keepKeysUntil && isTyping(e)) node.blur();
+      return;
+    }
+    if (showsThrough(node)) return;
+    const after = tabbing > 0;
+    const seen = [...document.querySelectorAll(FOCUSABLE)].filter(
+      (n) => n !== node && n.tabIndex >= 0 && !n.disabled && node.compareDocumentPosition(n) & (after ? Node.DOCUMENT_POSITION_FOLLOWING : Node.DOCUMENT_POSITION_PRECEDING) && showsThrough(n) && n.checkVisibility({ visibilityProperty: true })
+    );
+    const buttons = [...ui.dock.querySelectorAll(".btn:not([hidden])")];
+    const next = after ? seen[0] || buttons[0] : seen[seen.length - 1] || buttons[buttons.length - 1];
+    next.focus({ focusVisible: true });
+  }
+
   function onKeyDown(e) {
     if (!ui || e.ctrlKey || e.metaKey || e.altKey) return; // Ctrl+D etc. still reach Meet
-    if (isTyping(e)) return; // typing in Meet's chat
-    const key = (e.key || "").toLowerCase();
+    if (e.key === "Tab") {
+      keepKeysUntil = 0;
+      tabbing = e.shiftKey ? -1 : 1;
+      setTimeout(() => (tabbing = 0), 0); // the focus has moved by then
+      return;
+    }
+    if (isTyping(e)) {
+      if (e.key === "Escape" && !e.isComposing) escFromField(e);
+      return; // typing in Meet's chat
+    }
+    const key = keyOf(e);
     const arrow = zoom.k > 1 ? ARROWS[key] : null;
     const action = KEYS[key];
     if (!action && !arrow) return;
@@ -1224,6 +1372,11 @@
     if (e.repeat && !/^zoom(In|Out)$/.test(action)) return;
     if (action !== "exit") wake();
     ACTIONS[action]();
+  }
+
+  // A click or a tap in the chat means: I want to type here.
+  function onPress(e) {
+    if (ui && e.target !== ui.host) keepKeysUntil = 0;
   }
 
   function onFullscreenChange() {
@@ -1246,6 +1399,7 @@
     host.id = HOST_ID;
     pin(host, {
       all: "initial",
+      direction: "ltr", // "all" leaves this one alone, and Meet is mirrored in some languages
       position: "fixed",
       inset: "0",
       "z-index": "2147483647",
@@ -1327,6 +1481,12 @@
     stage.addEventListener("pointermove", onDrag);
     stage.addEventListener("pointerup", onLetGo);
     stage.addEventListener("pointercancel", onLetGo);
+    // A finger does not move a pointer: a tap has to bring the controls up. On "click" and not earlier,
+    // so that the tap does not press a button that only now appears under it.
+    stage.addEventListener("click", (e) => {
+      if (!e.target.closest(".dock")) wake();
+    });
+    dock.addEventListener("focusin", () => wake()); // never a focused button that cannot be seen
     stage.addEventListener("dblclick", (e) => {
       if (!e.target.closest(".dock")) ACTIONS.fullscreen();
     });
@@ -1339,20 +1499,29 @@
       chatShown: false, // Meet's chat is on screen right now
       panelOpen: null, // Meet's side panel was open at the last look (null: not looked yet)
       panelMissed: 0,
+      wasInCall: false, // Meet's hang-up button has been seen
+      goneSince: 0, // when it was first missed
+      open: { chat: null, floor: Infinity }, // the parts of the window where Meet shows through
+      focusBefore: null, // what had the keyboard focus when clean view was turned on
     };
   }
 
-  function enable() {
-    if (ui) return;
+  // takeOver: an older copy had clean view on, and this one carries on from there.
+  function enable(takeOver = false) {
+    if (ui || NOT_A_CALL.test(location.pathname)) return;
     document.querySelectorAll("#" + HOST_ID).forEach((old) => old.remove());
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    const focused = document.activeElement;
+    if (focused && focused.blur) focused.blur();
 
     ui = build();
+    ui.focusBefore = focused && focused !== document.body ? focused : null;
     zoom = { k: 1, x: 0, y: 0 };
     lastLayout = "";
     applySettings();
     document.documentElement.append(ui.host);
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("focusin", onFocusIn, true);
+    window.addEventListener("pointerdown", onPress, true);
     window.addEventListener("resize", layout);
     fullscreenQuery.addEventListener("change", onFullscreenChange);
     document.addEventListener("visibilitychange", keepAwake);
@@ -1374,12 +1543,13 @@
     }
 
     tellBackground({ type: "state", on: true });
-    if (settings.fullscreen) tellBackground({ type: "window", fullscreen: true });
+    if (settings.fullscreen) tellBackground({ type: "window", fullscreen: true, takeOver });
   }
 
   function disable() {
     if (!ui) return;
-    const { host, root, frame, stage, video, persons } = ui;
+    const { host, root, frame, stage, video, persons, focusBefore } = ui;
+    const focused = document.activeElement;
     ui = null;
     source = null;
     pinned = false;
@@ -1389,6 +1559,8 @@
     clearTimeout(idleTimer);
     clearTimeout(toastTimer);
     window.removeEventListener("keydown", onKeyDown, true);
+    window.removeEventListener("focusin", onFocusIn, true);
+    window.removeEventListener("pointerdown", onPress, true);
     window.removeEventListener("resize", layout);
     fullscreenQuery.removeEventListener("change", onFullscreenChange);
     document.removeEventListener("visibilitychange", keepAwake);
@@ -1396,6 +1568,9 @@
     hold = null;
 
     if (root.pictureInPictureElement) document.exitPictureInPicture().catch(() => {});
+
+    // Give the keyboard focus back, unless it has moved on to another part of Meet.
+    if (focusBefore && focusBefore.isConnected && (!focused || focused === document.body || focused === host)) focusBefore.focus({ preventScroll: true });
 
     frame.classList.add("leaving");
     stage.classList.add("leaving");
@@ -1433,7 +1608,7 @@
     if (!text) return;
     const host = el("div");
     host.id = NOTE_ID;
-    pin(host, { all: "initial", position: "fixed", inset: "0 0 auto 0", height: "0", "z-index": "2147483647", display: "block" });
+    pin(host, { all: "initial", direction: "ltr", position: "fixed", inset: "0 0 auto 0", height: "0", "z-index": "2147483647", display: "block" });
     const root = host.attachShadow({ mode: "open" });
     root.adoptedStyleSheets = [sheet(NOTE_CSS)];
     const box = el("div", "note");
@@ -1507,9 +1682,27 @@
   function onMessage(msg, _sender, reply) {
     if (!msg) return;
     switch (msg.type) {
+      case "hook?":
+        reply({ hook: hookIsLoaded() });
+        return;
+      case "share-id":
+        receiveShare(String(msg.id || "")).then(reply);
+        return true;
+      default:
+        // Before the saved choices are known, clean view could open a chat that was switched off.
+        loaded.then(() => answer(msg, reply));
+        return true;
+    }
+  }
+
+  function answer(msg, reply) {
+    switch (msg.type) {
       case "toggle":
         if (ui) disable();
-        else enable();
+        else {
+          enable();
+          if (!ui) note("Join a call first, then turn on clean view.", 5000);
+        }
         reply({ on: !!ui });
         return;
       case "get":
@@ -1525,12 +1718,8 @@
         reply(state());
         return;
       }
-      case "hook?":
-        reply({ hook: hookIsLoaded() });
-        return;
-      case "share-id":
-        receiveShare(String(msg.id || "")).then(reply);
-        return true;
+      default:
+        reply(null);
     }
   }
 
@@ -1539,16 +1728,23 @@
   chrome.runtime.onMessage.addListener(onMessage);
   document.addEventListener(EVENT_STATE, onShareState);
 
-  // Remember choices between calls.
+  // A choice made in another Meet tab counts here too, unless this one is being watched.
+  function onStored(changes, area) {
+    if (ui || area !== "local") return;
+    for (const key of Object.keys(DEFAULTS)) if (changes[key]) settings[key] = !!changes[key].newValue;
+  }
   try {
-    chrome.storage.local.get({ ...DEFAULTS, introShown: 0 }).then((saved) => {
-      for (const key of Object.keys(DEFAULTS)) if (!touched.has(key)) settings[key] = !!saved[key];
-      introShown = Number(saved.introShown) || 0;
-      applySettings();
-      if (ui && settings.fullscreen) tellBackground({ type: "window", fullscreen: true });
-      if (ui && settings.chat && !findSidePanel()) tryOpenChat();
-    });
+    chrome.storage.onChanged.addListener(onStored);
   } catch {}
+
+  // Remember choices between calls. If they can't be read, the defaults do.
+  const loaded = (async () => {
+    try {
+      const saved = await chrome.storage.local.get({ ...DEFAULTS, introShown: 0 });
+      for (const key of Object.keys(DEFAULTS)) settings[key] = !!saved[key];
+      introShown = Number(saved.introShown) || 0;
+    } catch {}
+  })();
 
   // The display font ships with the extension; the system font is the fallback.
   try {
@@ -1560,14 +1756,25 @@
     face.load().then((loaded) => document.fonts.add(loaded), () => {});
   } catch {}
 
-  window.__meetCleanView = {
-    destroy() {
-      disable();
-      note("");
-      document.removeEventListener(EVENT_STATE, onShareState);
-      try {
-        chrome.runtime.onMessage.removeListener(onMessage);
-      } catch {}
-    },
-  };
+  // A newer copy of this file is here: step aside.
+  let replaced = false;
+  function destroy() {
+    replaced = true;
+    document.removeEventListener(EVENT_REPLACE, destroy);
+    disable();
+    note("");
+    document.removeEventListener(EVENT_STATE, onShareState);
+    try {
+      chrome.runtime.onMessage.removeListener(onMessage);
+      chrome.storage.onChanged.removeListener(onStored);
+    } catch {}
+  }
+  document.addEventListener(EVENT_REPLACE, destroy);
+
+  // A page that has just loaded starts with clean view off, whatever it was before.
+  if (wasOn) loaded.then(() => replaced || enable(true));
+  else {
+    tellBackground({ type: "state", on: false });
+    tellBackground({ type: "window", fullscreen: false, onlyIfOurs: true });
+  }
 })();

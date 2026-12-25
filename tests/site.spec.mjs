@@ -1,9 +1,10 @@
 // The website: what search engines read, and that the page works with and without its motion.
 import { test, expect } from "@playwright/test";
 import { existsSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { inflateRawSync } from "node:zlib";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = path.join(root, "site");
@@ -101,6 +102,24 @@ test.describe("what search engines read", () => {
   });
 });
 
+test("the download holds the extension as it is now (npm run site:zip)", async () => {
+  const zip = await readFile(path.join(SITE, "clean-view.zip"));
+  const packed = new Map();
+  for (let at = zip.readUInt32LE(zip.length - 6); zip.readUInt32LE(at) === 0x02014b50; ) {
+    const [size, name, local] = [zip.readUInt32LE(at + 20), zip.readUInt16LE(at + 28), zip.readUInt32LE(at + 42)];
+    const start = local + 30 + zip.readUInt16LE(local + 26) + zip.readUInt16LE(local + 28);
+    packed.set(zip.toString("utf8", at + 46, at + 46 + name), inflateRawSync(zip.subarray(start, start + size)));
+    at += 46 + name;
+  }
+  const source = path.join(root, "extension");
+  const files = (await readdir(source, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => path.join(entry.parentPath, entry.name));
+  expect(packed.size).toBe(files.length);
+  for (const file of files) {
+    const name = "clean-view/" + path.relative(source, file).replaceAll("\\", "/");
+    expect(packed.get(name)?.equals(await readFile(file)), name).toBe(true);
+  }
+});
+
 test.describe("standing still, for people who asked for less motion", () => {
   test.use({ contextOptions: { reducedMotion: "reduce" } });
 
@@ -162,7 +181,7 @@ test.describe("in motion", () => {
       await page.setViewportSize({ width, height });
       await page.goto(HOME);
       await settled(page);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), String(await tooWide(page))).toBe(0);
       await expect(page.getByRole("heading", { level: 1 })).toBeInViewport({ ratio: 1 });
       await expect(page.locator(".hero-actions .btn")).toBeInViewport({ ratio: 1 });
     }

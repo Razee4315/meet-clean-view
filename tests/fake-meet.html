@@ -41,6 +41,7 @@
         display: none; flex-direction: column; padding: 20px; border-radius: 16px; background: #fff; color: #1f1f1f;
       }
       body.chat-open #panel { display: flex; }
+      [dir="rtl"] #panel { right: auto; left: 16px; } /* in Arabic, Hebrew, Urdu... Meet is mirrored */
       .panel-head { display: flex; align-items: center; justify-content: space-between; margin: -4px -8px 12px 4px; }
       #panel h2 { margin: 0; font-size: 18px; font-weight: 400; }
       .plain { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: transparent; }
@@ -119,6 +120,7 @@
     <script nonce="fake">
       const $ = (id) => document.getElementById(id);
       const want = new URLSearchParams(location.search);
+      if (want.has("rtl")) document.documentElement.dir = "rtl";
 
       // Every key and click the page itself receives, so tests can see what gets through.
       window.keys = [];
@@ -138,6 +140,8 @@
       $("chat-button").addEventListener("click", () => {
         window.chatClicks++;
         toggleChat();
+        // "focuschat": like Meet, put the cursor in the chat field a moment after the chat opens.
+        if (want.has("focuschat") && document.body.classList.contains("chat-open")) setTimeout(() => $("chat").focus(), 80);
       });
       // "oddchat": Meet in another language, where only the icon word gives the button away.
       // "lostchat": a chat button clean view has no way to recognise.
@@ -296,6 +300,23 @@
         stopCam: () => stop("cam"),
         startGhost: () => start("ghost", "ghost", 640, 360),
         id: (name) => ($(name).srcObject ? $(name).srcObject.id : null),
+        // Hung up: Meet takes the whole call away and shows a page that says so.
+        endCall: () => {
+          stop("share");
+          stop("cam");
+          for (const part of document.querySelectorAll("#top, .grid, #panel, #controls")) part.remove();
+          document.body.append(Object.assign(document.createElement("h1"), { textContent: "You left the meeting" }));
+        },
+        // Meet's own floating window: the call moves out of the page, and the page is left empty.
+        floatCall: async () => {
+          const small = await documentPictureInPicture.requestWindow({ width: 400, height: 300 });
+          stop("share");
+          stop("cam");
+          for (const part of document.querySelectorAll(".grid, #controls")) {
+            small.document.body.append(part.cloneNode(true)); // drawn anew over there
+            part.remove();
+          }
+        },
         openChat: () => toggleChat(true),
         closeChat: () => toggleChat(false),
         say,

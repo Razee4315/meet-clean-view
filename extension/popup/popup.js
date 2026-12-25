@@ -6,6 +6,8 @@
 const MEET = "https://meet.google.com/";
 const CALL = /^https:\/\/meet\.google\.com\/[a-z]{3,}-[a-z]{3,}-[a-z]{3,}/;
 
+const CHAT_KEYS = /^Mac/.test(navigator.platform) ? "Ctrl + \u2318 + C" : "Ctrl + Alt + C"; // Meet's own
+
 const $ = (id) => document.getElementById(id);
 const isMeet = (url) => typeof url === "string" && url.startsWith(MEET);
 
@@ -20,10 +22,24 @@ const SWITCHES = { "sw-on": "on", "sw-chat": "chat", "sw-people": "people", "sw-
 
 // Messages go through the background worker, which loads the page script first
 // if this Meet tab was opened before the extension was installed or updated.
-const askPage = (tabId, message) => chrome.runtime.sendMessage({ type: "ask", tabId, message });
+// A page that cannot answer (offline, crashed, stuck) counts as no answer after a while.
+const NO_ANSWER_MS = 4000;
+const askPage = (tabId, message) =>
+  Promise.race([
+    chrome.runtime.sendMessage({ type: "ask", tabId, message }).catch(() => null),
+    new Promise((resolve) => setTimeout(resolve, NO_ANSWER_MS, null)),
+  ]);
 
 function render(state) {
-  if (!state || !state.settings) return;
+  // Nobody there: say so, and don't let the switches pretend.
+  const answered = !!(state && state.settings);
+  $("no-answer").hidden = answered;
+  $("caption").hidden = !answered;
+  for (const id of Object.keys(SWITCHES)) $(id).disabled = !answered;
+  if (!answered) {
+    $("sw-on").setAttribute("aria-checked", "false");
+    return;
+  }
   const { on, settings } = state;
   const values = { on, ...settings };
   for (const [id, key] of Object.entries(SWITCHES)) $(id).setAttribute("aria-checked", String(!!values[key]));
@@ -36,7 +52,8 @@ function render(state) {
   const chatMissing = on && settings.chat && !state.chatShown;
   let text = `Will show ${list}`;
   if (!on && !state.inCall) text = "Join a call first, then turn it on here";
-  else if (chatMissing) text = "Chat is closed in Meet. Open it with Ctrl + Alt + C";
+  else if (chatMissing && state.chatOpen) text = "Make the window wider to fit the chat";
+  else if (chatMissing) text = `Chat is closed in Meet. Open it with ${CHAT_KEYS}`;
   else if (on && !state.screen) text = "On. Waiting for someone to share their screen";
   else if (on && settings.people && !state.peopleCount) text = `Showing ${list}. Nobody else is in view yet`;
   else if (on) text = `Showing ${list}`;
@@ -98,22 +115,47 @@ function place(node, box) {
 }
 
 async function controls(tab) {
-  show("view-controls");
-  const refresh = () => askPage(tab.id, { type: "get" }).then(render, () => {});
+  const refresh = () => askPage(tab.id, { type: "get" }).then(render);
   for (const [id, key] of Object.entries(SWITCHES)) {
     $(id).addEventListener("click", async (e) => {
       e.preventDefault();
       const turnOn = $(id).getAttribute("aria-checked") !== "true";
       $(id).setAttribute("aria-checked", String(turnOn)); // answer the click at once
-      render(await askPage(tab.id, { type: "set", patch: { [key]: turnOn } }).catch(() => null));
+      render(await askPage(tab.id, { type: "set", patch: { [key]: turnOn } }));
     });
   }
-  await refresh();
+  $("reload-meet").addEventListener("click", () => {
+    chrome.tabs.reload(tab.id);
+    window.close();
+  });
+  // Open with the switches as they are, not with all of them off and then jumping. A page
+  // that is slow to answer does not hold the menu back.
+  const first = refresh();
+  await Promise.race([first, new Promise((resolve) => setTimeout(resolve, 300))]);
+  show("view-controls");
+  requestAnimationFrame(() => requestAnimationFrame(() => $("view-controls").classList.add("live")));
+  await first;
   setInterval(refresh, 1000); // follows the chat opening, a share starting, F11...
 }
 
-// The guide: the page that opens once, right after installing.
-function guideLinks() {
+// The keys that turn clean view on and off, as they are set in Chrome right now.
+async function shortcutKeys() {
+  const all = await chrome.commands.getAll();
+  const { shortcut = "" } = all.find((c) => c.name === "toggle-clean-view") || {};
+  const keys = shortcut.includes("+") ? shortcut.split("+") : [...shortcut]; // on a Mac: "⌥⇧H"
+  $("shortcut").hidden = !keys.length;
+  $("no-shortcut").hidden = !!keys.length;
+  $("shortcut").replaceChildren(...keys.map((key) => Object.assign(document.createElement("kbd"), { textContent: key })), " turns it on and off");
+}
+
+// The guide: the page that opens once, right after installing. And Chrome's page for shortcut keys.
+function links() {
+  for (const link of document.querySelectorAll(".shortcuts")) {
+    link.addEventListener("click", () => {
+      chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
+      window.close();
+    });
+  }
   for (const link of document.querySelectorAll(".guide")) {
     link.addEventListener("click", () => {
       chrome.tabs.create({ url: chrome.runtime.getURL("welcome/welcome.html") });
@@ -152,7 +194,9 @@ function share(tab, meetTab) {
       let streamId;
       try {
         streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id, consumerTabId: meetTab.id });
-      } catch {
+      } catch (err) {
+        // Chrome gives a tab away only once at a time.
+        if (/active stream/i.test((err && err.message) || "")) return fail("This tab is already being shared. To start again, stop sharing in Meet first.");
         return fail("Chrome can't share this page. Pages like New Tab and Settings are off limits.");
       }
 
@@ -173,16 +217,13 @@ function help() {
     chrome.tabs.create({ url: MEET });
     window.close();
   });
-  $("change-shortcut").addEventListener("click", () => {
-    chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
-    window.close();
-  });
 }
 
 // ---- start ------------------------------------------------------------------------
 
 async function start() {
-  guideLinks();
+  links();
+  shortcutKeys().catch(() => {});
   // Tests open this page in a normal tab and name the tab it should act on.
   const asked = Number(new URLSearchParams(location.search).get("tab"));
   let tab;
@@ -195,6 +236,8 @@ async function start() {
   let calls = [];
   try {
     calls = (await chrome.tabs.query({ url: MEET + "*" })).filter((t) => CALL.test(t.url || ""));
+    // With more than one call open: the one you can hear, then the one you were in last.
+    calls.sort((a, b) => !!b.audible - !!a.audible || (b.lastAccessed || 0) - (a.lastAccessed || 0));
   } catch {}
   if (tab && calls.length) return share(tab, calls[0]);
 

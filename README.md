@@ -83,7 +83,9 @@ Your choices are remembered. With everything on it looks like this:
 
 You can also zoom with `Ctrl` and the mouse wheel, or by pinching on a touchpad: the spot under the mouse stays where it is. Drag the zoomed picture, or use the arrow keys, to look around.
 
-Move the mouse over the screen to bring back the control bar, which has a button for each of these. It fades again once the mouse is still, and stays up while nothing is being shared. The first few times you turn clean view on, a line at the top reminds you of this and of `Esc`. While you are typing in the chat, letters go to the chat and not to these shortcuts. Meet's own shortcuts still work, for example `Ctrl+D` to mute.
+Move the mouse over the screen to bring back the control bar, which has a button for each of these. It fades again once the mouse is still, and stays up while nothing is being shared. The first few times you turn clean view on, a line at the top reminds you of this and of `Esc`. Meet's own shortcuts still work, for example `Ctrl+D` to mute.
+
+While you are typing in the chat, letters go to the chat and not to these shortcuts. `Esc` takes the cursor out of the chat, and a second `Esc` goes back to Meet. The keys go by their place on the keyboard when it is set to another alphabet, such as Urdu, Arabic or Russian. `Tab` moves through the control bar and the parts of Meet you kept, never through Meet's hidden buttons. On a touch screen, a tap brings the control bar up.
 
 <br />
 
@@ -122,9 +124,10 @@ Things to know about this way of sharing:
 
   <p align="center"><img src="docs/readme/waiting.webp" width="560" alt="A dark screen that says: Waiting for a screen share" /></p>
 
+- **It ends with the call.** When you hang up, or the call is ended for everyone, clean view switches off by itself and shows what Meet has to say.
 - **The display stays on.** While clean view is on and its tab is in front, the display does not go dark, so you can watch without touching the mouse.
 - **Sharpness.** Meet sends a sharper picture to large tiles than to small ones. For the best picture, keep the shared screen as the main tile in Meet (pin it) before turning clean view on.
-- **Nothing in Meet is changed.** Clean view is a black cover laid over the page, around the parts you keep. The one thing it does in Meet is open the chat for you when chat is switched on. Other people in the call see no difference.
+- **Nothing in Meet is changed.** Clean view is a black cover laid over the page, around the parts you keep. The one thing it does in Meet is open the chat for you when chat is switched on. The cursor stays out of the chat until you click in it, so the keys above keep working. Other people in the call see no difference.
 - **Privacy.** The extension only runs on `meet.google.com`. It sends nothing anywhere. It stores only your menu choices, on your own computer.
 
 <br />
@@ -133,13 +136,14 @@ Things to know about this way of sharing:
 
 <img src="docs/readme/spot-tested.webp" align="right" width="24%" alt="" />
 
-The automated tests load the real extension into Chromium and open a stand-in Meet page served at `https://meet.google.com/`. They cover turning clean view on and off, following the shared screen, chat and call buttons showing through and working, typing and scrolling in chat, the people bubbles, zooming and moving the picture, keeping the display on, every key and control, the menu, the guide, and bar-free sharing end to end. One test measures the page height to confirm that normal sharing adds Chrome's bar and keeps it in full screen, and that sharing through the extension adds none. GitHub runs them on every push.
+The automated tests load the real extension into Chromium and open a stand-in Meet page served at `https://meet.google.com/`. They cover turning clean view on and off, following the shared screen, chat and call buttons showing through and working, typing and scrolling in chat, the end of a call, an update in the middle of one, the people bubbles, zooming and moving the picture, keeping the display on, every key and control, the menu, the guide, and bar-free sharing end to end. One test measures the page height to confirm that normal sharing adds Chrome's bar and keeps it in full screen, and that sharing through the extension adds none. GitHub runs them for every pull request and every push to `main`.
 
 <br clear="right" />
 
 They do **not** join a real Google Meet call, because that needs a signed-in Google account and a second person. These parts depend on the real Meet page and are the ones to check in a real call:
 
-- Finding Meet's chat panel and button row. Clean view looks for their shape (a tall panel on the right with a text field; a wide row at the bottom with the hang-up button) because Meet's internal names change. If the row is not found, a strip of fixed height is kept instead.
+- Finding Meet's chat panel and button row. Clean view looks for their shape (a tall panel on the right with a text field; a wide row at the bottom with the hang-up button) because Meet's internal names change. If the row is not found, a strip of fixed height is kept instead. In languages written from right to left, where Meet is mirrored, the chat is looked for on the left.
+- Noticing that the call is over. Clean view looks for Meet's hang-up button by its icon. Once it has seen the button, and then finds neither the button nor any video for three seconds, it switches off. If it never finds the button, it stays on until you press `Esc`.
 - Opening Meet's chat. Clean view clicks Meet's chat button, which it finds by its English label ("Chat with everyone") or, in other languages, by its icon. If it finds neither, it tells you to open the chat with `Ctrl+Alt+C`.
 - People with the camera off. Clean view looks for the mark Meet puts on each person's tile (`data-participant-id`) and for Google profile pictures outside the chat, and reads the name written beside them. A tile Meet has hidden still counts. If it finds nobody, the browser's console gets one line saying what the page held (counts only).
 - Meet accepting a tab handed over by the extension when you click **Share screen**.

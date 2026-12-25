@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Clean View for Google Meet",
   "short_name": "Clean View",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "description": "Hide Google Meet's controls and keep only the shared screen, with chat if you want it. Share a tab without Chrome's sharing bar.",
   "homepage_url": "https://razee4315.github.io/meet-clean-view/",
   "minimum_chrome_version": "116",

@@ -439,6 +439,18 @@ kbd {
   background: var(--raised-hover);
 }
 
+/* The page does not answer, so nothing can be switched. */
+.master:disabled,
+.tile:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* The menu opens as things are; only what changes after that moves. */
+#view-controls:not(.live) * {
+  transition: none;
+}
+
 .tile:active {
   transform: scale(0.97);
 }
@@ -708,6 +720,23 @@ kbd {
 
 .link:hover {
   text-decoration-color: currentColor;
+}
+
+/* Windows' contrast themes: keep the small pictures as drawn, and mark what is switched on. */
+@media (forced-colors: active) {
+  .preview,
+  .demo,
+  .switch,
+  .switch::after {
+    forced-color-adjust: none;
+  }
+  .master,
+  .tile[aria-checked="true"] {
+    forced-color-adjust: none;
+    border: 1px solid Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

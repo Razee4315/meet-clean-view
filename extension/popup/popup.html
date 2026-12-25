@@ -27,6 +27,9 @@
         </span>
       </div>
       <p class="caption" id="caption" aria-live="polite">Will show only the screen</p>
+      <p class="error" id="no-answer" role="alert" hidden>
+        Meet is not answering in this tab. <button class="link" id="reload-meet" type="button">Reload the tab</button>
+      </p>
 
       <h2 id="keep-label">Keep on screen</h2>
       <div class="tiles three" role="group" aria-labelledby="keep-label">
@@ -58,7 +61,8 @@
 
       <p class="foot">
         <span class="split">
-          <span><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> turns it on and off</span>
+          <span id="shortcut"><kbd>Alt</kbd><kbd>Shift</kbd><kbd>H</kbd> turns it on and off</span>
+          <button class="link shortcuts" id="no-shortcut" type="button" hidden>Set a shortcut key</button>
           <button class="link guide" type="button">How it works</button>
         </span>
         <span>Presenting a tab? Click this icon on that tab to share it without Chrome's sharing bar.</span>
@@ -84,7 +88,7 @@
         <li>If sharing has not started by itself, click <strong>Share screen</strong> in Meet. No picker appears.</li>
       </ol>
       <p class="foot split">
-        <span>Clean view is on your Meet tab.</span>
+        <span>Clean view is turned on from the call.</span>
         <button id="go-to-call" class="link" type="button">Go to the call</button>
       </p>
     </main>
@@ -108,7 +112,7 @@
 
       <p class="foot split">
         <button class="link guide" type="button">How it works</button>
-        <button id="change-shortcut" class="link" type="button">Change shortcut</button>
+        <button id="change-shortcut" class="link shortcuts" type="button">Change shortcut</button>
       </p>
     </main>
 
