@@ -9,7 +9,7 @@
 /*
   The font comes in two files, because everybody waits for the first one. It holds the everyday characters,
   and its unicode-range lists exactly those. The second is the whole font, bricolage-grotesque-latin-opsz-normal.woff2
-  from @fontsource-variable/bricolage-grotesque. Its range is the rest of what that file can draw, so it is only
+  from @fontsource-variable/bricolage-grotesque 5.3.0. Its range is the rest of what that file can draw, so it is only
   fetched when a page holds something else, like an accent.
   The first is cut from it with fontTools:
 
