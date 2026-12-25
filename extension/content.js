@@ -928,18 +928,22 @@
     return { top: vh - CALL_BAR_FALLBACK };
   }
 
-  // Meet's own button that opens the chat. In English it is found by its
-  // label; in other languages by its icon, which Meet writes as a word, in the
-  // row of buttons along the bottom.
-  function findChatButton() {
-    const labelled = document.querySelector('button[aria-label="Chat with everyone"], button[aria-label="Chat"]');
+  // One of Meet's own buttons. In English it is found by its label; in other
+  // languages by its icon, which Meet writes as a word, in the row of buttons
+  // along the bottom.
+  function findButton(labels, word) {
+    const labelled = document.querySelector(labels);
     if (labelled) return labelled;
     const low = window.innerHeight * 0.6;
     const mark = [...document.querySelectorAll("button i, button span")].find(
-      (n) => n.childElementCount === 0 && /^chat(_bubble)?(_outline)?$/.test(n.textContent.trim()) && n.getBoundingClientRect().top > low
+      (n) => n.childElementCount === 0 && word.test(n.textContent.trim()) && n.getBoundingClientRect().top > low
     );
     return mark ? mark.closest("button") : null;
   }
+
+  // The one that opens the chat, and the one that starts sharing.
+  const findChatButton = () => findButton('button[aria-label="Chat with everyone"], button[aria-label="Chat"]', /^chat(_bubble)?(_outline)?$/);
+  const findShareButton = () => findButton('button[aria-label="Share screen"], button[aria-label="Present now"]', /^(computer_arrow_up|present_to_all|screen_share)$/);
 
   // Open Meet's chat. The button is a switch, so it is left alone when it says
   // the chat is already open.
@@ -1626,18 +1630,6 @@
     if (what === "used") note("Sharing your tab. Chrome's sharing bar stays away.", 4500);
     else if (what === "dropped") note("Sharing was not started in time, so it was cancelled.", 6000);
     else if (what === "ended") note("");
-  }
-
-  // Meet's own button that starts sharing. In English it is found by its label; in other languages by
-  // its icon, which Meet writes as a word, in the row of buttons along the bottom.
-  function findShareButton() {
-    const labelled = document.querySelector('button[aria-label="Share screen"], button[aria-label="Present now"]');
-    if (labelled) return labelled;
-    const low = window.innerHeight * 0.6;
-    const mark = [...document.querySelectorAll("button i, button span")].find(
-      (n) => n.childElementCount === 0 && /^(computer_arrow_up|present_to_all|screen_share)$/.test(n.textContent.trim()) && n.getBoundingClientRect().top > low
-    );
-    return mark ? mark.closest("button") : null;
   }
 
   // Hand the captured tab to the Meet page and wait until it holds it.
