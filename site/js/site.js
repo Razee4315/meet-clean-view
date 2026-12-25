@@ -227,9 +227,10 @@
       $("#share-left").textContent = shareLeft() + "%";
       Film.still();
     };
+    let gone = false;
     Film.night = 1;
     place();
-    Film.ready.then(place);
+    Film.ready.then(() => gone || place());
     addEventListener("resize", place);
     const clear = () => {
       hero.classList.toggle("cleared");
@@ -237,6 +238,7 @@
     };
     press.addEventListener("click", clear);
     return () => {
+      gone = true;
       removeEventListener("resize", place);
       press.removeEventListener("click", clear);
       hero.classList.remove("cleared");
@@ -277,12 +279,11 @@
     if (matchMedia("(hover: hover)").matches) addEventListener("pointermove", lean, { passive: true });
 
     let stopped = false;
-    const fonts = Promise.race([document.fonts.load("640 40px Bricolage"), new Promise((done) => setTimeout(done, 1200))]);
-    Promise.all([fonts, Film.ready]).then(() => {
-      if (stopped) return;
-      context.add(build);
-      Film.start(gsap.ticker);
-    });
+    // A font that takes too long, or never arrives, holds nothing up.
+    const fonts = Promise.race([document.fonts.load("640 40px Bricolage").catch(() => {}), new Promise((done) => setTimeout(done, 1200))]);
+    fonts.then(() => stopped || context.add(build));
+    // The words don't wait for the film. It starts after build(), so it still draws last.
+    Promise.all([fonts, Film.ready]).then(() => stopped || Film.start(gsap.ticker));
 
     return () => {
       stopped = true;
@@ -337,7 +338,7 @@
     return tl;
   }
 
-  function build() {
+  function build(context) {
     const copy = $("#hero-copy");
     const rig = $("#rig");
     const says = $("#says");
@@ -437,13 +438,20 @@
     const opening = gsap.timeline({ onUpdate: () => Film.stir() });
     opening
       .to(headline.lines, { yPercent: 0, duration: 1.2, stagger: 0.08, ease: "expo.out" }, 0.1)
-      .to("[data-intro]", { autoAlpha: 1, y: 0, duration: 1.1, stagger: 0.09, ease: "expo.out" }, 0.4)
-      .to(rig, { autoAlpha: 1, duration: 0.7, ease: "power1.out" }, 0.15);
-    if (scrollY < innerHeight * 0.5) {
+      .to("[data-intro]", { autoAlpha: 1, y: 0, duration: 1.1, stagger: 0.09, ease: "expo.out" }, 0.4);
+
+    // The window follows when the film in it can be drawn. If that takes too long, or never happens, it
+    // comes with the still picture, and nothing folds: a finished picture must not fall down again.
+    let gone = false;
+    const enter = () => {
+      const rise = gsap.timeline({ onUpdate: () => Film.stir() });
+      rise.to(rig, { autoAlpha: 1, duration: 0.7, ease: "power1.out" }, 0.15);
+      if (!Film.ok || scrollY >= innerHeight * 0.5) return;
       const fold = (i) => ({ get v() { return Film.rise[i]; }, set v(value) { Film.rise[i] = value; } });
       Film.rise.fill(1);
-      Film.rise.forEach((_, i) => opening.to(fold(i), { v: 0, duration: 1.5 + i * 0.05, ease: i < 2 ? "expo.out" : "back.out(1.2)" }, 0.2 + i * 0.085));
-    }
+      Film.rise.forEach((_, i) => rise.to(fold(i), { v: 0, duration: 1.5 + i * 0.05, ease: i < 2 ? "expo.out" : "back.out(1.2)" }, 0.2 + i * 0.085));
+    };
+    Promise.race([Film.ready, new Promise((done) => setTimeout(done, 4000))]).then(() => gone || context.add(enter));
 
     /* ---- The key press: it runs on its own clock, so it always hits as hard ---- */
 
@@ -608,9 +616,10 @@
       .to(strip, { k: 1, duration: 0.72, ease: "power1.inOut", onUpdate: () => peel && peel.draw(strip.k) }, 0.14)
       .fromTo(".peel-foot", { autoAlpha: 0, y: 24 }, { autoAlpha: 1, y: 0, duration: 0.12, ease: "power2.out" }, 0.74)
       .to({}, { duration: 0.08 });
-    Peel($("#peel-canvas"), paintBar).then((made) => {
+    // After the film, so the graphics card compiles one thing at a time.
+    Film.ready.then(() => (gone ? null : Peel($("#peel-canvas"), paintBar))).then((made) => {
       peel = made;
-      if (!peel) return;
+      if (!peel || gone) return;
       const fit = () => {
         peel.resize({ top: band.offsetTop, height: band.offsetHeight });
         peel.draw(strip.k);
@@ -649,6 +658,8 @@
     place();
 
     return () => {
+      gone = true;
+      Film.rise.fill(0);
       ScrollTrigger.removeEventListener("refreshInit", lay);
       press.removeEventListener("click", toFilm);
       removeEventListener("keydown", onKey, true);

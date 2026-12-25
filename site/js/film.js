@@ -312,23 +312,29 @@ void main() {
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
-  function program(gl, fragment) {
+  // The scene takes some graphics cards seconds to compile. Asking for the result makes the whole page wait
+  // for it, so where the browser can tell whether it is done, only that is asked until it is.
+  async function program(gl, fragment) {
+    const parallel = gl.getExtension("KHR_parallel_shader_compile"); // before linking, or it says nothing
     const built = gl.createProgram();
+    const shaders = [];
     for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]]) {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
       gl.attachShader(built, shader);
-      built.log = (built.log || "") + (gl.getShaderInfoLog(shader) || "");
+      shaders.push(shader);
     }
     gl.bindAttribLocation(built, 0, "p");
-    gl.linkProgram(built);
-    if (!gl.getProgramParameter(built, gl.LINK_STATUS)) throw new Error(built.log || gl.getProgramInfoLog(built));
+    // The corners come before the link: a change to them afterwards can make the card compile again.
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.linkProgram(built);
+    while (parallel && !gl.getProgramParameter(built, parallel.COMPLETION_STATUS_KHR)) await new Promise((done) => setTimeout(done, 10));
+    if (!gl.getProgramParameter(built, gl.LINK_STATUS)) throw new Error(shaders.map((shader) => gl.getShaderInfoLog(shader)).join("") || gl.getProgramInfoLog(built));
     gl.useProgram(built);
     const places = {};
     return { at: (name) => (places[name] ??= gl.getUniformLocation(built, name)) };
@@ -501,8 +507,10 @@ void main() {
       board.width = board.height = 16;
       gl = board.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance" });
       if (!gl) return false;
-      scene = program(gl, SCENE);
-      texture(gl, 0, await picture("assets/paper.webp"), gl.REPEAT);
+      const [made, paper] = await Promise.all([program(gl, SCENE), picture("assets/paper.webp")]);
+      if (gl.isContextLost()) return false;
+      scene = made;
+      texture(gl, 0, paper, gl.REPEAT);
       gl.uniform1i(scene.at("uPaper"), 0);
       board.addEventListener("webglcontextlost", () => {
         // The graphics card gave up: back to the still pictures.
@@ -528,7 +536,7 @@ void main() {
     try {
       gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
       if (!gl) return null;
-      strip = program(gl, PEEL);
+      strip = await program(gl, PEEL);
       texture(gl, 0, await picture("assets/paper.webp"), gl.REPEAT);
       gl.uniform1i(strip.at("uPaper"), 0);
       gl.uniform1i(strip.at("uArt"), 1);
