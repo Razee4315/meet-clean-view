@@ -191,6 +191,26 @@ test.describe("in motion", () => {
     await scrollTo(page, 1);
     await expect(page.locator("#c-screen .still")).toBeVisible();
   });
+
+  test("the words don't wait for the film, and the window comes with it", async ({ page }) => {
+    // The film can't start without its paper, so hold that back. That works the same on fast and slow machines.
+    let release;
+    const held = new Promise((done) => (release = done));
+    await page.route("**/assets/paper.webp", async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.goto(HOME, { waitUntil: "commit" });
+    const now = () =>
+      page.evaluate(() => {
+        const shown = (id) => getComputedStyle(document.getElementById(id)).visibility === "visible";
+        return { headline: shown("headline"), window: shown("rig"), film: document.documentElement.classList.contains("film-on") };
+      });
+    await page.waitForSelector("#rig", { state: "attached" });
+    await expect.poll(now).toEqual({ headline: true, window: false, film: false });
+    release();
+    await expect.poll(now, { timeout: 20_000 }).toEqual({ headline: true, window: true, film: true });
+  });
 });
 
 test("every page gets by with the small font file", async ({ page }) => {
