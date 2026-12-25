@@ -13,7 +13,7 @@ const isMeet = (url) => typeof url === "string" && url.startsWith(MEET);
 
 function show(viewId) {
   $(viewId).hidden = false;
-  document.body.classList.add("ready");
+  document.body.classList.add("ready"); // the tests wait for this
 }
 
 // ---- 1. switches on a Meet tab ---------------------------------------------------
@@ -84,19 +84,12 @@ function drawPreview(state, chatMissing) {
   if (on) {
     const w = width - (settings.chat ? PREVIEW.chat : 0);
     const h = height - (settings.controls ? PREVIEW.bar : 0);
-    // The people bubbles sit beside the picture, never on it: the same rule as in clean view.
-    const STRIP = 16;
-    const shown = (W, H) => (settings.fill ? W * H : Math.min(W, (H * 16) / 9) * Math.min(H, (W * 9) / 16));
-    let row = false;
-    let top = 0;
-    let right = 0;
-    if (settings.people) {
-      const same = (a) => Math.abs(a - shown(w, h)) < 1;
-      if (same(shown(w, h - 2 * STRIP))) row = true;
-      else if (same(shown(w - 2 * STRIP, h))) row = false;
-      else if (shown(w, h - STRIP) > shown(w - STRIP, h)) [row, top] = [true, STRIP];
-      else right = STRIP;
-    }
+    // The people bubbles sit beside the picture, never on it: the same rule as in clean view. In a
+    // window of this shape they get a strip on top when only the chat is kept with them, and else one
+    // on the right, unless the picture leaves room there already.
+    const row = settings.people && settings.chat && !settings.controls && !settings.fill;
+    const top = row ? 16 : 0;
+    const right = settings.people && (settings.fill || (settings.chat && settings.controls)) ? 16 : 0;
     const [aw, ah] = [w - right, h - top];
     const fitW = Math.min(aw, (ah * 16) / 9);
     screen = settings.fill ? { x: 0, y: top, w: aw, h: ah } : { x: (aw - fitW) / 2, y: top + (ah - (fitW * 9) / 16) / 2, w: fitW, h: (fitW * 9) / 16 };
@@ -117,8 +110,7 @@ function place(node, box) {
 async function controls(tab) {
   const refresh = () => askPage(tab.id, { type: "get" }).then(render);
   for (const [id, key] of Object.entries(SWITCHES)) {
-    $(id).addEventListener("click", async (e) => {
-      e.preventDefault();
+    $(id).addEventListener("click", async () => {
       const turnOn = $(id).getAttribute("aria-checked") !== "true";
       $(id).setAttribute("aria-checked", String(turnOn)); // answer the click at once
       render(await askPage(tab.id, { type: "set", patch: { [key]: turnOn } }));
@@ -148,19 +140,17 @@ async function shortcutKeys() {
   $("shortcut").replaceChildren(...keys.map((key) => Object.assign(document.createElement("kbd"), { textContent: key })), " turns it on and off");
 }
 
-// The guide: the page that opens once, right after installing. And Chrome's page for shortcut keys.
+// Buttons that open a page: Chrome's page for shortcut keys, the guide (it also opens once, right
+// after installing), and Google Meet.
 function links() {
-  for (const link of document.querySelectorAll(".shortcuts")) {
-    link.addEventListener("click", () => {
-      chrome.tabs.create({ url: "chrome://extensions/shortcuts" });
-      window.close();
-    });
-  }
-  for (const link of document.querySelectorAll(".guide")) {
-    link.addEventListener("click", () => {
-      chrome.tabs.create({ url: chrome.runtime.getURL("welcome/welcome.html") });
-      window.close();
-    });
+  const pages = { ".shortcuts": "chrome://extensions/shortcuts", ".guide": chrome.runtime.getURL("welcome/welcome.html"), "#open-meet": MEET };
+  for (const [selector, url] of Object.entries(pages)) {
+    for (const link of document.querySelectorAll(selector)) {
+      link.addEventListener("click", () => {
+        chrome.tabs.create({ url });
+        window.close();
+      });
+    }
   }
 }
 
@@ -209,16 +199,6 @@ function share(tab, meetTab) {
   });
 }
 
-// ---- 3. help ---------------------------------------------------------------------
-
-function help() {
-  show("view-help");
-  $("open-meet").addEventListener("click", () => {
-    chrome.tabs.create({ url: MEET });
-    window.close();
-  });
-}
-
 // ---- start ------------------------------------------------------------------------
 
 async function start() {
@@ -241,7 +221,7 @@ async function start() {
   } catch {}
   if (tab && calls.length) return share(tab, calls[0]);
 
-  help();
+  show("view-help");
 }
 
 start();
