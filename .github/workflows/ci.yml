@@ -35,7 +35,8 @@ jobs:
         run: npm ci
 
       - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+        # The runner already has the libraries Chromium needs, and no test starts the headless shell.
+        run: npx playwright install --no-shell chromium
 
       - name: Run the tests in a real Chromium with the extension loaded
         run: npx playwright test --fully-parallel --workers=1 --shard=${{ matrix.part }}/4

@@ -48,7 +48,7 @@ const draw = (night, width, height) =>
   );
 
 for (const [name, night] of [["day", 0], ["night", 1]]) {
-  await writeFile(path.join(site, "assets", `${name}.webp`), Buffer.from(await draw(night, 1536, 864), "base64"));
+  await writeFile(path.join(site, "assets", `${name}.webp`), Buffer.from(await draw(night, 1152, 648), "base64"));
 }
 await page.setViewportSize({ width: 1200, height: 630 });
 await draw(1, 1700, 740);
