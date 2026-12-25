@@ -194,7 +194,7 @@ export function view(page) {
     const label = (action) => button(action).getAttribute("aria-label");
     const pressed = (action) => button(action).getAttribute("aria-pressed") === "true";
     return {
-      on: !stage.classList.contains("leaving"),
+      on: !root.querySelector(".frame").classList.contains("leaving"),
       hosts: hosts.length,
       waiting: stage.classList.contains("waiting"),
       awake: stage.classList.contains("awake"),
