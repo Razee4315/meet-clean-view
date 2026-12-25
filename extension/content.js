@@ -88,17 +88,14 @@
     .frame.leaving { animation: lift 0.16s ease-in both; }
     .frame.leaving * { pointer-events: none !important; }
 
+    /* .corner: a square with a quarter circle taken out, which rounds a corner of the chat's space. */
     .cover, .curtain, .corner { position: absolute; }
     .cover, .curtain, .stage { background: #000; pointer-events: auto; }
     /* Each piece is its own layer, exactly as large as it looks. */
     .curtain, .corner { will-change: transform; }
-    .curtain[hidden], .corner[hidden] { display: none; }
 
     /* Black under the stage. It changes size at once, while the stage glides. */
     .cover { inset: 0; }
-
-    /* A square with a quarter circle taken out: rounds a corner of the chat's space. */
-    .corner { pointer-events: none; }
 
     /* The part of the window that shows the shared screen. */
     .stage {
@@ -127,7 +124,6 @@
       width: 100%;
       height: 100%;
       object-fit: contain;
-      background: #000;
       transform-origin: 0 0;
       animation: part 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) 0.06s both;
     }
@@ -199,7 +195,6 @@
       box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.3);
       font-size: calc(var(--size) * 0.4);
       font-weight: 600;
-      color: var(--text);
       animation: pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
     }
     .person video, .person img {
@@ -224,7 +219,6 @@
       border-radius: 999px;
       background: var(--glass);
       backdrop-filter: blur(22px) saturate(1.4);
-      font-size: 14px;
       font-weight: 600;
       white-space: nowrap;
       overflow: hidden;
@@ -282,7 +276,6 @@
     .btn:active { transform: scale(0.93); }
     .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .btn[aria-pressed="true"] { background: #fff; color: var(--ink); }
-    .btn[aria-pressed="true"]:hover { background: #fff; color: var(--ink); }
 
     .btn.back {
       display: flex;
